@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mapSheetFields } from "./mapping";
 import { allowedOrigin, checkSiteLead } from "./site-lead";
 
 const now = new Date("2026-10-21T12:00:00.000Z");
@@ -29,6 +30,30 @@ describe("checkSiteLead", () => {
     expect(r.body.Cidade).toBe("Vila Velha");
     expect(r.body.Qualificação).toBe("quente");
     expect(r.body.submitted_at).toBe(now.toISOString());
+  });
+
+  // De qual anúncio veio: tem que chegar em `raw` sem ser lido como campanha ou id do Meta,
+  // senão o `utm_id` viraria external_id e mexeria na deduplicação.
+  it("guarda de qual anúncio a lead veio, só em raw", () => {
+    const ad = {
+      utm_source: "fb",
+      utm_medium: "paid",
+      utm_campaign: "52592595649455",
+      utm_term: "52596030993855",
+      utm_content: "52596030993999",
+      utm_id: "52592595649455",
+      fbclid: "IwAR0abc",
+      fbc: "fb.1.1761000000000.IwAR0abc",
+      fbp: "fb.1.1761000000000.123456789",
+    };
+    const r = checkSiteLead({ ...quiz, ...ad }, now);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.body).toMatchObject(ad);
+    const lead = mapSheetFields(r.body);
+    expect(lead.raw).toMatchObject(ad);
+    expect(lead.campaign).toBeNull();
+    expect(lead.external_id).toBeNull();
   });
 
   it("aceita o formulário de contato do site", () => {

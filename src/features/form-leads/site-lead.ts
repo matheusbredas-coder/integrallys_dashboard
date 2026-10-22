@@ -44,6 +44,17 @@ const ALLOWED_KEYS = new Set([
   "Vem toda semana",
   "Investimento por mês",
   "Quando quer começar",
+  // De qual anúncio veio (site/src/lib/attribution.ts). Ficam em `raw`, onde se cruza
+  // lead → anúncio → gasto → venda; fbc/fbp servem para o CAPI casar etapas futuras.
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "utm_id",
+  "fbclid",
+  "fbc",
+  "fbp",
 ]);
 
 const MAX_VALUE = 1000;
