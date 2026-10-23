@@ -8,6 +8,7 @@ import {
   resolveSource,
 } from "./mapping";
 import { notifyNewFormLead } from "./notify";
+import { repeatWindowStart, withRepeatLogged } from "./repeat";
 
 export type IngestBody = {
   row?: number;
@@ -57,6 +58,40 @@ export async function storeFormLead(body: IngestBody): Promise<Response> {
   const submittedAt = lead.submitted_at ?? body.submitted_at ?? body.received_at ?? null;
 
   const sb = createSupabaseServiceClient();
+
+  // Same phone in the last 30 days = the same person: log the repeat on her existing row and
+  // answer `duplicate`, exactly as for a repeated Meta lead id. The site reads `duplicate` to
+  // NOT fire the Pixel `Lead` a second time. See repeat.ts.
+  //
+  // Fails open: if the lookup itself errors, the lead is inserted as before. Losing a lead is
+  // worse than a duplicate row.
+  if (lead.phone) {
+    const now = new Date();
+    const { data: existing, error: lookupError } = await sb
+      .from("form_leads")
+      .select("id, raw")
+      .eq("phone", lead.phone)
+      .gte("created_at", repeatWindowStart(now))
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle<{ id: string; raw: Record<string, string> | null }>();
+
+    if (lookupError) {
+      console.error("[form-leads] repeat lookup failed, inserting anyway", lookupError);
+    } else if (existing) {
+      const { error: repeatError } = await sb
+        .from("form_leads")
+        .update({
+          raw: withRepeatLogged(existing.raw, { raw: lead.raw, formName: lead.form_name }, now),
+          updated_at: now.toISOString(),
+        })
+        .eq("id", existing.id);
+      if (repeatError) console.error(`[form-leads] failed to log repeat on ${existing.id}`, repeatError);
+      revalidateTag("form-leads", { expire: 0 });
+      return Response.json({ ok: true, id: existing.id, duplicate: true, repeat: true });
+    }
+  }
+
   const { data, error } = await sb
     .from("form_leads")
     .upsert(

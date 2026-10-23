@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapSheetFields } from "./mapping";
-import { allowedOrigin, checkSiteLead } from "./site-lead";
+import { allowedOrigin, checkSiteLead, isValidBrMobile } from "./site-lead";
 
 const now = new Date("2026-10-21T12:00:00.000Z");
 
@@ -93,6 +93,25 @@ describe("checkSiteLead", () => {
   it("recusa corpo que não é objeto", () => {
     expect(checkSiteLead(null, now).ok).toBe(false);
     expect(checkSiteLead([quiz], now).ok).toBe(false);
+  });
+});
+
+describe("isValidBrMobile", () => {
+  it("aceita celular com e sem o 55", () => {
+    expect(isValidBrMobile("(27) 99988-7766")).toBe(true);
+    expect(isValidBrMobile("5527999887766")).toBe(true);
+    expect(isValidBrMobile("+55 28 99967-6542")).toBe(true);
+  });
+
+  it("recusa fixo, DDD que não existe e número inventado", () => {
+    expect(isValidBrMobile("(27) 3333-4444")).toBe(false); // fixo, sem o 9
+    expect(isValidBrMobile("(27) 89988-7766")).toBe(false); // sem o 9 na frente
+    expect(isValidBrMobile("(20) 99988-7766")).toBe(false); // DDD 20 não existe
+    expect(isValidBrMobile("(00) 99988-7766")).toBe(false);
+    expect(isValidBrMobile("(27) 99999-9999")).toBe(false);
+    expect(isValidBrMobile("(27) 91111-1111")).toBe(false);
+    expect(isValidBrMobile("(27) 91234-5678")).toBe(false);
+    expect(isValidBrMobile("5527999887766123")).toBe(false);
   });
 });
 

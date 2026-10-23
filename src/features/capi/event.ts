@@ -131,6 +131,20 @@ export function buildEvent(input: BuildEventInput): CapiEvent | null {
 export const OPENING_STAGE = FORM_LEAD_STAGES[0];
 
 /**
+ * Whether a move INTO this stage is reported to Meta at all. Everything except the opening
+ * stage.
+ *
+ * The ingest stopped sending the opening `Lead` on 10/09/2026 (see storeFormLead), and since
+ * then no lead has a `Lead` row in capi_events for the dedup index to stop. So picking "novo"
+ * in the table's stage dropdown would send a fresh `Lead` for whatever lead it is: a second
+ * count for an Instant Form lead Meta already counted, or — worse — a `Lead` for a cold quiz
+ * lead the site deliberately kept quiet about. Entering the funnel is never a CRM event.
+ */
+export function isReportedStage(stage: string): boolean {
+  return stage !== OPENING_STAGE && eventNameForStage(stage) !== null;
+}
+
+/**
  * When the event actually happened, in unix seconds.
  *
  * Every stage after the first is a human moving the lead on /marketing, so the moment we're

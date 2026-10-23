@@ -57,6 +57,29 @@ const ALLOWED_KEYS = new Set([
   "fbp",
 ]);
 
+/** Every DDD Anatel has assigned. A made-up "(00) 9…" or "(20) 9…" is not a phone. */
+const BR_DDDS = new Set(
+  "11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" ")
+);
+
+/**
+ * A Brazilian mobile someone could actually answer: real DDD, the 9 every mobile has carried
+ * since 2016, and not a keyboard-mash subscriber number. Same rule as the site's
+ * `src/lib/phone.ts` — the site checks first so the visitor sees why, this is the backstop.
+ *
+ * It matters beyond tidiness: a hot quiz lead fires the Pixel `Lead`, and a fake number
+ * teaches Meta that whoever typed "(27) 99999-9999" is the kind of person to find more of.
+ */
+export function isValidBrMobile(input: string): boolean {
+  let digits = input.replace(/\D/g, "");
+  if (digits.length === 13 && digits.startsWith("55")) digits = digits.slice(2);
+  if (digits.length !== 11) return false;
+  if (!BR_DDDS.has(digits.slice(0, 2)) || digits[2] !== "9") return false;
+  const subscriber = digits.slice(3);
+  if (/^(\d)\1+$/.test(subscriber)) return false;
+  return subscriber !== "12345678" && subscriber !== "87654321";
+}
+
 const MAX_VALUE = 1000;
 const MAX_NAME = 120;
 
@@ -79,10 +102,7 @@ export function checkSiteLead(input: unknown, now: Date = new Date()): SiteLeadC
   const name = body["Nome completo"] ?? "";
   if (name.length < 2 || name.length > MAX_NAME) return { ok: false, error: "Nome inválido" };
 
-  // Local "(27) 99999-9999" (10–11 digits) or already with the country code (12–13);
-  // mapping.ts adds the 55 later. Anything else isn't a number anyone can call back.
-  const digits = (body.WhatsApp ?? "").replace(/\D/g, "");
-  if (digits.length < 10 || digits.length > 13) return { ok: false, error: "WhatsApp inválido" };
+  if (!isValidBrMobile(body.WhatsApp ?? "")) return { ok: false, error: "WhatsApp inválido" };
 
   // The browser's clock is not trusted for when the lead arrived.
   body.submitted_at = now.toISOString();

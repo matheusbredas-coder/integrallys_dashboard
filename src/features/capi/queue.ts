@@ -12,7 +12,7 @@ import "server-only";
 
 import { after } from "next/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
-import { buildEvent, isEventTooOld, resolveEventTime, type CapiEvent } from "./event";
+import { buildEvent, isEventTooOld, isReportedStage, resolveEventTime, type CapiEvent } from "./event";
 import {
   readCapiConfig,
   readLeadEventSource,
@@ -76,6 +76,9 @@ export async function enqueueStageEvent(
   formLeadId: string,
   stage: string
 ): Promise<{ queued: boolean; reason?: string }> {
+  // Before any I/O: moving a lead back to "novo" must never reach Meta. See isReportedStage.
+  if (!isReportedStage(stage)) return { queued: false, reason: "etapa não reportada" };
+
   try {
     const sb = createSupabaseServiceClient();
 

@@ -68,6 +68,7 @@ import {
 import { LeadNotesDrawer } from "./lead-notes-drawer";
 import { WHATSAPP_AD_SOURCE } from "./whatsapp-ad";
 import { SITE_QUIZ_SOURCE } from "./mapping";
+import { REPEAT_KEY } from "./repeat";
 import { BoardDialog, type BoardDialogRequest } from "./board-dialog";
 
 /**
@@ -821,10 +822,13 @@ function BoardCard({
       )}
 
       {/* She answered the qualification quiz on the site. The tooltip carries the answers
-          the caller wants before dialling; "fria" = up to R$ 100/month, the only answer the
-          quiz treats as cold (it never reaches Meta as a Lead). */}
-      {row.source === SITE_QUIZ_SOURCE && (
+          the caller wants before dialling. "fria" = up to R$ 100/month (never reaches Meta
+          as a Lead); "fria qualificada" = budget fine but "só estou pesquisando" (does reach
+          Meta — she qualifies, she is just not in a hurry). "enviou 2x" = she filled a form
+          again within 30 days; the first answers stand (see repeat.ts). */}
+      {(row.source === SITE_QUIZ_SOURCE || row.raw?.[REPEAT_KEY]) && (
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          {row.source === SITE_QUIZ_SOURCE && (
           <span
             title={quizSummary(row.raw)}
             style={{
@@ -839,9 +843,10 @@ function BoardCard({
           >
             veio pelo quiz
           </span>
-          {row.raw?.["Qualificação"] === "fria" && (
+          )}
+          {(row.raw?.["Qualificação"] === "fria" || row.raw?.["Qualificação"] === "fria qualificada") && (
             <span
-              title="Marcou até R$ 100 por mês"
+              title={row.raw["Qualificação"] === "fria" ? "Marcou até R$ 100 por mês" : "Tem orçamento, mas disse que só está pesquisando"}
               style={{
                 fontSize: 10.5,
                 fontWeight: 700,
@@ -852,7 +857,23 @@ function BoardCard({
                 padding: "1px 6px",
               }}
             >
-              fria
+              {row.raw["Qualificação"]}
+            </span>
+          )}
+          {row.raw?.[REPEAT_KEY] && (
+            <span
+              title={row.raw[REPEAT_KEY]}
+              style={{
+                fontSize: 10.5,
+                fontWeight: 700,
+                color: "#b4561f",
+                background: "color-mix(in srgb, #e07a3c 14%, transparent)",
+                border: "1px solid color-mix(in srgb, #e07a3c 36%, transparent)",
+                borderRadius: 6,
+                padding: "1px 6px",
+              }}
+            >
+              enviou {row.raw[REPEAT_KEY].split("\n").length + 1}x
             </span>
           )}
         </div>

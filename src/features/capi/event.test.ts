@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   STAGE_EVENTS,
   eventNameForStage,
+  isReportedStage,
   buildEventId,
   buildEvent,
   isEventTooOld,
@@ -31,6 +32,21 @@ function build(stage: string, extra: Partial<Parameters<typeof buildEvent>[0]> =
     ...extra,
   });
 }
+
+describe("isReportedStage", () => {
+  // Voltar uma lead para "novo" na tabela mandava um Lead novo: contagem dobrada para a do
+  // formulário do Meta, e Lead para a fria do quiz, que o site fez questão de não reportar.
+  it("nunca reporta a entrada no funil", () => {
+    expect(isReportedStage("novo")).toBe(false);
+  });
+
+  it("reporta todas as outras etapas", () => {
+    for (const stage of FORM_LEAD_STAGES.filter((s) => s !== "novo")) {
+      expect(isReportedStage(stage), stage).toBe(true);
+    }
+    expect(isReportedStage("inventado")).toBe(false);
+  });
+});
 
 describe("eventNameForStage", () => {
   it("maps every stage the funnel defines", () => {
