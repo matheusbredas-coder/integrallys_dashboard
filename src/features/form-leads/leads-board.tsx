@@ -846,7 +846,7 @@ function BoardCard({
           )}
           {(row.raw?.["Qualificação"] === "fria" || row.raw?.["Qualificação"] === "fria qualificada") && (
             <span
-              title={row.raw["Qualificação"] === "fria" ? "Marcou até R$ 100 por mês" : "Tem orçamento, mas disse que só está pesquisando"}
+              title={row.raw["Qualificação"] === "fria" ? "Marcou até R$ 100 por mês" : "Disse que só está pesquisando"}
               style={{
                 fontSize: 10.5,
                 fontWeight: 700,
@@ -968,7 +968,17 @@ function BoardCard({
 /** The quiz answers worth seeing before a call, one per line, for the card's tooltip. */
 function quizSummary(raw: Record<string, string> | null | undefined): string | undefined {
   if (!raw) return undefined;
-  const lines = ["Cidade", "Vem toda semana", "Investimento por mês", "Quando quer começar", "O que mais incomoda", "Regiões"]
+  const lines = [
+    "Tratamento",
+    "Cidade",
+    "Vem toda semana",
+    "Consegue vir à clínica",
+    "Investimento por mês",
+    "Quando quer começar",
+    "O que mais incomoda",
+    "Regiões",
+    "Já fez toxina",
+  ]
     .filter((k) => raw[k])
     .map((k) => `${k}: ${raw[k]}`);
   return lines.length ? lines.join("\n") : undefined;

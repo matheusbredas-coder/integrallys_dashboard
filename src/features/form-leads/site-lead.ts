@@ -1,6 +1,6 @@
 /**
  * Leads posted straight from integrallysestetica.com.br: the contact form (`site_form`) and the
- * qualification quiz at /avaliacao (`site_quiz`).
+ * qualification quizzes at /avaliacao and /avaliacao-rosto (both `site_quiz`).
  *
  * The site is static, so whatever it sends is public — there is no secret it could hold (that
  * is why /api/leads/form, behind FORM_LEADS_SECRET, can't be its door). This module is the
@@ -44,6 +44,10 @@ const ALLOWED_KEYS = new Set([
   "Vem toda semana",
   "Investimento por mês",
   "Quando quer começar",
+  // quiz do rosto (/avaliacao-rosto): sem "Investimento por mês"
+  "Tratamento",
+  "Já fez toxina",
+  "Consegue vir à clínica",
   // De qual anúncio veio (site/src/lib/attribution.ts). Ficam em `raw`, onde se cruza
   // lead → anúncio → gasto → venda; fbc/fbp servem para o CAPI casar etapas futuras.
   "utm_source",

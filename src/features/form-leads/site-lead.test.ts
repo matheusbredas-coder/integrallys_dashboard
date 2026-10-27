@@ -32,6 +32,33 @@ describe("checkSiteLead", () => {
     expect(r.body.submitted_at).toBe(now.toISOString());
   });
 
+  // O corpo exato do quiz do rosto (src/quiz/RostoQuiz.tsx): sem orçamento, com três respostas próprias.
+  it("aceita o quiz do rosto com as respostas dele", () => {
+    const r = checkSiteLead(
+      {
+        source: "site_quiz",
+        protocolo: "rejuvenescimento-facial",
+        "Nome completo": "Maria Teste",
+        WhatsApp: "(27) 99988-7766",
+        "Nome do formulário": "Site — quiz de rosto",
+        "Protocolo de interesse": "rejuvenescimento-facial",
+        Qualificação: "fria qualificada",
+        Tratamento: "Toxina botulínica",
+        "O que mais incomoda": "Linhas da testa, Ao redor dos olhos",
+        "Já fez toxina": "Nunca fiz",
+        Cidade: "Serra",
+        "Consegue vir à clínica": "Sim, consigo",
+        "Quando quer começar": "Só estou pesquisando",
+      },
+      now
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.body.Tratamento).toBe("Toxina botulínica");
+    expect(r.body["Já fez toxina"]).toBe("Nunca fiz");
+    expect(r.body["Consegue vir à clínica"]).toBe("Sim, consigo");
+  });
+
   // De qual anúncio veio: tem que chegar em `raw` sem ser lido como campanha ou id do Meta,
   // senão o `utm_id` viraria external_id e mexeria na deduplicação.
   it("guarda de qual anúncio a lead veio, só em raw", () => {
