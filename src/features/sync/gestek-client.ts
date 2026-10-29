@@ -72,6 +72,14 @@ async function fetchPaged<T>(path: string, key: string, extraQuery: Record<strin
   return out;
 }
 
+export type GestekProcedimento = {
+  id: string; nome: string; duracaoMinutos: number; valor: number; custo: number; descricao: string | null;
+};
+
+export function fetchAllProcedimentos(fetchImpl: typeof fetch = fetch): Promise<GestekProcedimento[]> {
+  return fetchPaged<GestekProcedimento>("/agenda/procedimentos", "procedimentos", {}, fetchImpl);
+}
+
 export function fetchAllClientes(fetchImpl: typeof fetch = fetch): Promise<GestekCliente[]> {
   return fetchPaged<GestekCliente>("/clientes", "clientes", {}, fetchImpl);
 }

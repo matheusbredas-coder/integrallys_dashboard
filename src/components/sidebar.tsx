@@ -12,6 +12,7 @@ export const SIDEBAR_STORAGE_KEY = "crm.sidebar.collapsed";
 const ITEMS: Array<{ href: string; label: string; icon: React.ReactNode; soon?: boolean }> = [
   { href: "/", label: "Visão Geral", icon: <OverviewIcon /> },
   { href: "/patients", label: "Pacientes", icon: <PatientsIcon /> },
+  { href: "/procedimentos", label: "Procedimentos", icon: <ProceduresIcon /> },
   { href: "/marketing", label: "Marketing", icon: <MarketingIcon /> },
   { href: "/settings", label: "Configurações", icon: <SettingsIcon /> },
 ];
@@ -170,6 +171,15 @@ function PatientsIcon() {
     <svg {...iconProps} aria-hidden>
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
       <path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+function ProceduresIcon() {
+  return (
+    <svg {...iconProps} aria-hidden>
+      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+      <rect x="9" y="3" width="6" height="4" rx="1" /><line x1="9" y1="12" x2="15" y2="12" /><line x1="9" y1="16" x2="13" y2="16" />
     </svg>
   );
 }
