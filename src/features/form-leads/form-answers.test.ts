@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { leadNeighbourhood, leadWeightGoal } from "./form-answers";
+import { leadNeighbourhood, leadWeightGoal, quizAnswers, quizQualification } from "./form-answers";
 
 describe("leadNeighbourhood", () => {
   it("reads the question however it is worded", () => {
@@ -75,5 +75,31 @@ describe("the two together", () => {
     const raw = { "Em qual bairro você mora?": "Centro" };
     expect(leadWeightGoal(raw)).toBeNull();
     expect(leadNeighbourhood({ "Quantos quilos você quer perder?": "12kg" })).toBeNull();
+  });
+});
+
+describe("quizAnswers / quizQualification", () => {
+  const raw = {
+    "Nome completo": "Izabel",
+    "Já fez toxina": "Nunca fiz",
+    Tratamento: "Toxina botulínica",
+    Cidade: "Serra",
+    "Quando quer começar": "  ",
+    utm_source: "ig",
+    "Qualificação": "fria qualificada",
+  };
+
+  it("lists only quiz questions she answered, in quiz order", () => {
+    expect(quizAnswers(raw)).toEqual([
+      ["Tratamento", "Toxina botulínica"],
+      ["Cidade", "Serra"],
+      ["Já fez toxina", "Nunca fiz"],
+    ]);
+  });
+
+  it("reads the verdict, and nothing for a non-quiz lead", () => {
+    expect(quizQualification(raw)).toBe("fria qualificada");
+    expect(quizQualification({ bairro: "Praia da Costa" })).toBeNull();
+    expect(quizAnswers(null)).toEqual([]);
   });
 });

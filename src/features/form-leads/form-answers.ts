@@ -95,3 +95,36 @@ export function leadNeighbourhood(raw: RawAnswers): string | null {
 export function leadWeightGoal(raw: RawAnswers): string | null {
   return findAnswer(raw, WEIGHT_GOAL_EXACT, WEIGHT_GOAL_PATTERNS);
 }
+
+/**
+ * Every question the site quizzes ask (body and face), in the order they are asked. Both
+ * quizzes write their answers into `raw` under these exact labels (site-lead.ts), so no
+ * fuzzy matching is needed here; a question the lead's quiz didn't ask is simply absent.
+ */
+const QUIZ_QUESTIONS = [
+  "Tratamento",
+  "Cidade",
+  "Vem toda semana",
+  "Consegue vir à clínica",
+  "Investimento por mês",
+  "Quando quer começar",
+  "O que mais incomoda",
+  "Regiões",
+  "Já fez toxina",
+] as const;
+
+/** The quiz answers she gave, as [question, answer] pairs in quiz order. Empty for a non-quiz lead. */
+export function quizAnswers(raw: RawAnswers): [string, string][] {
+  if (!raw || typeof raw !== "object") return [];
+  const answers: [string, string][] = [];
+  for (const question of QUIZ_QUESTIONS) {
+    const answer = clean(raw[question]);
+    if (answer !== null) answers.push([question, answer]);
+  }
+  return answers;
+}
+
+/** The quiz's verdict on her ("quente", "fria", "fria qualificada"), or null outside the quiz. */
+export function quizQualification(raw: RawAnswers): string | null {
+  return raw && typeof raw === "object" ? clean(raw["Qualificação"]) : null;
+}

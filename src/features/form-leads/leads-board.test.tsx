@@ -121,6 +121,11 @@ function modal(title: "Começar do zero?" | "Retorno marcado"): HTMLElement {
 }
 
 beforeEach(() => {
+  // The fixtures are dated early September 2026, and the board hides a "Não atendeu"
+  // lead 7 days after her first call — so the clock is pinned to that week. Only Date
+  // is faked: real timers keep the refresh debounce and waitFor working.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-09-03T21:00:00Z"));
   updateFormLeadBoard.mockClear();
   updateFormLeadBoard.mockResolvedValue({ ok: true, attempts: 1, nextCallAt: null, callLog: [] });
   updateFormLeadNotes.mockClear();
@@ -129,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(window, "matchMedia");
 });

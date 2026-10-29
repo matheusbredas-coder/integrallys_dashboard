@@ -114,7 +114,6 @@ describe("visibleOnBoard", () => {
 
   it("keeps every lead the caller is still working", () => {
     expect(visibleOnBoard(lead({ board_column: null, updated_at: "2025-01-01T00:00:00Z" }), today)).toBe(true);
-    expect(visibleOnBoard(lead({ board_column: "nao_atendeu", updated_at: "2025-01-01T00:00:00Z" }), today)).toBe(true);
     expect(visibleOnBoard(lead({ board_column: "retorno", updated_at: "2025-01-01T00:00:00Z" }), today)).toBe(true);
   });
 
@@ -140,7 +139,7 @@ describe("groupForBoard", () => {
     const rows = [
       lead({ id: "novo1" }),
       lead({ id: "quente", stage: "respondeu" }),
-      lead({ id: "tentada", board_column: "nao_atendeu", next_call_at: "2026-09-16T12:00:00Z" }),
+      lead({ id: "tentada", board_column: "nao_atendeu", call_log: ["2026-09-14T12:00:00Z"], next_call_at: "2026-09-16T12:00:00Z" }),
       lead({ id: "antiga", board_column: "agendado", updated_at: "2026-01-01T00:00:00Z" }),
     ];
     const grouped = groupForBoard(rows, "2026-09-15");
@@ -188,5 +187,41 @@ describe("qualifiedLeads", () => {
     expect(qualifiedLeads(rows, "2026-09-15").map((r) => r.id)).toEqual(["q-hoje"]);
     expect(qualifiedLeads(rows, "2026-09-14").map((r) => r.id)).toEqual(["q-noite"]);
     expect(qualifiedLeads(rows, "2026-09-16")).toEqual([]);
+  });
+});
+
+describe("Não atendeu leaves the board after 7 days", () => {
+  const today = "2026-10-29";
+
+  it("keeps her for 7 days from the first call of the round, then hides her", () => {
+    const fresh = lead({ board_column: "nao_atendeu", call_log: ["2026-10-22T13:00:00Z", "2026-10-27T13:00:00Z"] });
+    const stale = lead({ board_column: "nao_atendeu", call_log: ["2026-10-21T13:00:00Z", "2026-10-28T13:00:00Z"] });
+    expect(visibleOnBoard(fresh, today)).toBe(true);
+    expect(visibleOnBoard(stale, today)).toBe(false);
+  });
+
+  it("falls back to the last call, then to the last update, when the log is empty", () => {
+    expect(visibleOnBoard(lead({ board_column: "nao_atendeu", call_log: [], last_call_at: "2026-10-20T10:00:00Z" }), today)).toBe(false);
+    expect(visibleOnBoard(lead({ board_column: "nao_atendeu", call_log: [], last_call_at: null, updated_at: "2026-10-25T10:00:00Z" }), today)).toBe(true);
+  });
+});
+
+describe("groupForBoard sort", () => {
+  const rows = [
+    lead({ id: "a", source: "meta_instant_form", created_at: "2026-10-20T10:00:00Z" }),
+    lead({ id: "b", source: "site_quiz", created_at: "2026-10-18T10:00:00Z" }),
+    lead({ id: "c", source: "whatsapp_ad", created_at: "2026-10-25T10:00:00Z" }),
+    lead({ id: "d", source: "site_quiz", created_at: "2026-10-28T10:00:00Z" }),
+  ];
+  const ids = (sort: Parameters<typeof groupForBoard>[2]) =>
+    (groupForBoard(rows, "2026-10-29", sort).get("a_ligar") ?? []).map((r) => r.id);
+
+  it("orders by arrival either way", () => {
+    expect(ids("novas")).toEqual(["d", "c", "a", "b"]);
+    expect(ids("antigas")).toEqual(["b", "a", "c", "d"]);
+  });
+
+  it("groups by origin, newest first inside each", () => {
+    expect(ids("origem")).toEqual(["d", "b", "c", "a"]);
   });
 });

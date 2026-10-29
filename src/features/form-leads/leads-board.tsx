@@ -52,7 +52,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateFormLeadBoard } from "./actions";
-import { boardColumnFor, groupForBoard } from "./board-columns";
+import { BOARD_SORT_LABELS, BOARD_SORTS, boardColumnFor, groupForBoard, type BoardSort } from "./board-columns";
 import { MAX_CALL_ATTEMPTS } from "./call-cadence";
 import { appendCall, parseCallLog } from "./call-log";
 import { formatPhoneBr, telHrefBr } from "@/lib/format";
@@ -66,6 +66,7 @@ import {
   type FormLeadRow,
 } from "./types";
 import { LeadNotesDrawer } from "./lead-notes-drawer";
+import { quizAnswers } from "./form-answers";
 import { WHATSAPP_AD_SOURCE } from "./whatsapp-ad";
 import { SITE_QUIZ_SOURCE } from "./mapping";
 import { REPEAT_KEY } from "./repeat";
@@ -318,6 +319,8 @@ export function LeadsBoard({ rows }: { rows: FormLeadRow[] }) {
    * lead the caller was actually looking at.
    */
   const [dialog, setDialog] = useState<BoardDialogRequest | null>(null);
+  /** How the cards are ordered inside every column. Not remembered across visits. */
+  const [sort, setSort] = useState<BoardSort>("padrao");
 
   // Null during the server render, real time from just after hydration. See useClock.
   const now = useClock();
@@ -368,7 +371,7 @@ export function LeadsBoard({ rows }: { rows: FormLeadRow[] }) {
     () => rows.map((r) => (pending[r.id] ? { ...r, ...pending[r.id] } : r)),
     [rows, pending],
   );
-  const grouped = useMemo(() => groupForBoard(merged, todayIsoUtc()), [merged]);
+  const grouped = useMemo(() => groupForBoard(merged, todayIsoUtc(), sort), [merged, sort]);
   // Resolved from the merged rows, so the drawer shows the note that was just saved
   // rather than the stale server copy.
   const notesLead = notesLeadId ? merged.find((r) => r.id === notesLeadId) ?? null : null;
@@ -579,6 +582,27 @@ export function LeadsBoard({ rows }: { rows: FormLeadRow[] }) {
         >
           {total} leads
         </span>
+      </div>
+
+      {/* Same chip look as the "Leads qualificados" day filter below the board. */}
+      <div
+        className="qualified-filter"
+        role="group"
+        aria-label="Ordenar as leads"
+        style={{ "--accent": "var(--gold)" } as React.CSSProperties}
+      >
+        <span className="muted" style={{ fontSize: 12.5 }}>Ordenar:</span>
+        {BOARD_SORTS.map((key) => (
+          <button
+            key={key}
+            className="board-chip"
+            data-active={sort === key ? "true" : "false"}
+            aria-pressed={sort === key}
+            onClick={() => setSort(key)}
+          >
+            {BOARD_SORT_LABELS[key]}
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -822,9 +846,9 @@ function BoardCard({
       )}
 
       {/* She answered the qualification quiz on the site. The tooltip carries the answers
-          the caller wants before dialling. "fria" = up to R$ 100/month (never reaches Meta
-          as a Lead); "fria qualificada" = budget fine but "só estou pesquisando" (does reach
-          Meta — she qualifies, she is just not in a hurry). "enviou 2x" = she filled a form
+          the caller wants before dialling; the full set, with the quiz's verdict ("fria",
+          "fria qualificada", "quente"), lives in the Notas drawer — the verdict was taken
+          off the card on 29/10/2026 at Matheus' request. "enviou 2x" = she filled a form
           again within 30 days; the first answers stand (see repeat.ts). */}
       {(row.source === SITE_QUIZ_SOURCE || row.raw?.[REPEAT_KEY]) && (
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -843,22 +867,6 @@ function BoardCard({
           >
             veio pelo quiz
           </span>
-          )}
-          {(row.raw?.["Qualificação"] === "fria" || row.raw?.["Qualificação"] === "fria qualificada") && (
-            <span
-              title={row.raw["Qualificação"] === "fria" ? "Marcou até R$ 100 por mês" : "Disse que só está pesquisando"}
-              style={{
-                fontSize: 10.5,
-                fontWeight: 700,
-                color: "#7a8699",
-                background: "color-mix(in srgb, #7a8699 14%, transparent)",
-                border: "1px solid color-mix(in srgb, #7a8699 32%, transparent)",
-                borderRadius: 6,
-                padding: "1px 6px",
-              }}
-            >
-              {row.raw["Qualificação"]}
-            </span>
           )}
           {row.raw?.[REPEAT_KEY] && (
             <span
@@ -967,19 +975,6 @@ function BoardCard({
 
 /** The quiz answers worth seeing before a call, one per line, for the card's tooltip. */
 function quizSummary(raw: Record<string, string> | null | undefined): string | undefined {
-  if (!raw) return undefined;
-  const lines = [
-    "Tratamento",
-    "Cidade",
-    "Vem toda semana",
-    "Consegue vir à clínica",
-    "Investimento por mês",
-    "Quando quer começar",
-    "O que mais incomoda",
-    "Regiões",
-    "Já fez toxina",
-  ]
-    .filter((k) => raw[k])
-    .map((k) => `${k}: ${raw[k]}`);
+  const lines = quizAnswers(raw).map(([question, answer]) => `${question}: ${answer}`);
   return lines.length ? lines.join("\n") : undefined;
 }

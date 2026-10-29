@@ -18,6 +18,10 @@
  * lead herself submitted must not be losable that way. They come out of `raw`, so a lead
  * from the older form simply doesn't show the rows. See form-answers.ts.
  *
+ * A lead from the site quiz also gets every answer she gave, read-only, with the quiz's
+ * verdict ("quente", "fria", "fria qualificada") as a tag above them. The verdict used to
+ * be a tag on the card; Matheus moved it in here on 29/10/2026 so the board stays clean.
+ *
  * It also carries the funnel stage as read-only text. That line used to sit on the card
  * itself and was moved here: the board and the table can legitimately disagree (the
  * board's "Agendado" is the caller's note, `stage='agendado'` is a booking that landed in
@@ -31,7 +35,7 @@ import { formatDateTimeBrt, formatPhoneBr } from "@/lib/format";
 import { buildBrWaMeUrl } from "@/features/wa-links/link";
 import { updateFormLeadNotes } from "./actions";
 import { callLogEntries, formatCallAt } from "./call-log";
-import { leadNeighbourhood, leadWeightGoal } from "./form-answers";
+import { leadNeighbourhood, leadWeightGoal, quizAnswers, quizQualification } from "./form-answers";
 import { stageLabel, type FormLeadRow } from "./types";
 
 export function LeadNotesDrawer({
@@ -57,6 +61,9 @@ export function LeadNotesDrawer({
   // rather than showing an empty dash on half the board.
   const neighbourhood = leadNeighbourhood(row.raw);
   const weightGoal = leadWeightGoal(row.raw);
+  // Empty / null for anyone who didn't come through a site quiz.
+  const quiz = quizAnswers(row.raw);
+  const qualification = quizQualification(row.raw);
 
   // Escape closes, and the cursor lands in the field — the caller opens this to type,
   // not to read.
@@ -131,6 +138,20 @@ export function LeadNotesDrawer({
           <Field label="Entrou na lista" value={formatDateTimeBrt(row.created_at)} />
           <Field label="Etapa no funil" value={stageLabel(row.stage)} />
         </div>
+
+        {(quiz.length > 0 || qualification) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>Qualidade</span>
+              {qualification && <QualificationTag value={qualification} />}
+            </div>
+            <div style={{ display: "grid", gap: 2 }}>
+              {quiz.map(([question, answer]) => (
+                <Field key={question} label={question} value={answer} />
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* The caller works the phone, but half the leads answer faster on WhatsApp —
             this opens that lead's chat so nobody has to retype the number. */}
@@ -232,6 +253,37 @@ function WhatsAppGlyph() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="#6bbf73" aria-hidden="true">
       <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2Zm0 18.13h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.19 8.19 0 0 1-1.26-4.36c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 8.24 8.25c0 4.54-3.7 8.21-8.24 8.21Zm4.52-6.15c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.13-.16.24-.64.8-.78.97-.15.16-.29.18-.53.06-.25-.13-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.44.13-.15.17-.25.25-.41.09-.17.04-.31-.02-.44-.06-.12-.56-1.34-.76-1.84-.2-.48-.4-.42-.56-.42l-.47-.01c-.16 0-.43.06-.65.31-.23.25-.86.84-.86 2.05s.88 2.38 1 2.54c.12.17 1.73 2.65 4.2 3.72.59.25 1.05.4 1.4.51.59.19 1.13.16 1.55.1.47-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.11-.22-.17-.47-.29Z" />
     </svg>
+  );
+}
+
+/**
+ * The quiz's verdict on her. "fria" = up to R$ 100/month (never reaches Meta as a Lead);
+ * "fria qualificada" = budget fine but "só estou pesquisando" (does reach Meta — she
+ * qualifies, she is just not in a hurry); "quente" = ready, the one to call first.
+ */
+const QUALIFICATION_STYLE: Record<string, { color: string; hint: string }> = {
+  quente: { color: "#6bbf73", hint: "Qualificada e com pressa" },
+  fria: { color: "#7a8699", hint: "Marcou até R$ 100 por mês" },
+  "fria qualificada": { color: "#7a8699", hint: "Disse que só está pesquisando" },
+};
+
+function QualificationTag({ value }: { value: string }) {
+  const style = QUALIFICATION_STYLE[value] ?? { color: "#7a8699", hint: undefined };
+  return (
+    <span
+      title={style.hint}
+      style={{
+        fontSize: 10.5,
+        fontWeight: 700,
+        color: style.color,
+        background: `color-mix(in srgb, ${style.color} 14%, transparent)`,
+        border: `1px solid color-mix(in srgb, ${style.color} 32%, transparent)`,
+        borderRadius: 6,
+        padding: "1px 6px",
+      }}
+    >
+      {value}
+    </span>
   );
 }
 

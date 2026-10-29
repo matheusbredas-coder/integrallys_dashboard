@@ -9,7 +9,10 @@
  * written. See BOARD_COLUMNS in types.ts for why the two are kept apart.
  */
 
+import { parseCallLog } from "./call-log";
+import { SITE_QUIZ_SOURCE } from "./mapping";
 import { A_LIGAR, isBoardColumn, type BoardColumnKey, type FormLeadRow } from "./types";
+import { WHATSAPP_AD_SOURCE } from "./whatsapp-ad";
 
 /** Columns whose leads the caller is finished with, for the recency cut below. */
 const TERMINAL_COLUMNS: ReadonlySet<BoardColumnKey> = new Set<BoardColumnKey>([
@@ -20,6 +23,13 @@ const TERMINAL_COLUMNS: ReadonlySet<BoardColumnKey> = new Set<BoardColumnKey>([
 
 /** How long a finished lead stays on the board before only the table has her. */
 export const TERMINAL_VISIBLE_DAYS = 14;
+
+/**
+ * How long a lead sits in "Não atendeu" before she drops off the board (Matheus,
+ * 29/10/2026). Only the board forgets her: `board_column` is untouched, so the table
+ * still lists her and the bot's follow-up, which reads that column, carries on.
+ */
+export const NAO_ATENDEU_VISIBLE_DAYS = 7;
 
 export function boardColumnFor(row: FormLeadRow): BoardColumnKey {
   // Tolerates a legacy or hand-edited value in the column, the same way
@@ -79,19 +89,72 @@ export function compareForBoard(a: FormLeadRow, b: FormLeadRow): number {
  */
 export function visibleOnBoard(row: FormLeadRow, todayIso: string): boolean {
   const column = boardColumnFor(row);
-  if (!TERMINAL_COLUMNS.has(column)) return true;
 
-  const since = row.last_call_at ?? row.updated_at ?? row.created_at;
-  if (!since) return true;
+  if (column === "nao_atendeu") {
+    // No column records when she entered "Não atendeu", but every drop into it registers
+    // a call, so the first call of this round (a restart empties the log) is that moment.
+    const since = parseCallLog(row.call_log)[0] ?? row.last_call_at ?? row.updated_at;
+    return withinDays(since, todayIso, NAO_ATENDEU_VISIBLE_DAYS);
+  }
+
+  if (!TERMINAL_COLUMNS.has(column)) return true;
+  return withinDays(row.last_call_at ?? row.updated_at ?? row.created_at, todayIso, TERMINAL_VISIBLE_DAYS);
+}
+
+/** Whether `sinceIso` falls on or after the day `days` before `todayIso`. A missing date keeps the lead. */
+function withinDays(sinceIso: string | null | undefined, todayIso: string, days: number): boolean {
+  if (!sinceIso) return true;
   const cutoff = new Date(`${todayIso}T00:00:00Z`);
-  cutoff.setUTCDate(cutoff.getUTCDate() - TERMINAL_VISIBLE_DAYS);
-  return since.slice(0, 10) >= cutoff.toISOString().slice(0, 10);
+  cutoff.setUTCDate(cutoff.getUTCDate() - days);
+  return sinceIso.slice(0, 10) >= cutoff.toISOString().slice(0, 10);
+}
+
+/**
+ * How the caller chose to order the cards, the same in every column (Matheus,
+ * 29/10/2026). "padrao" is compareForBoard above; the others ignore its pinning and due
+ * dates on purpose — picking "mais novas" means exactly that.
+ */
+export const BOARD_SORTS = ["padrao", "novas", "antigas", "origem"] as const;
+export type BoardSort = (typeof BOARD_SORTS)[number];
+
+export const BOARD_SORT_LABELS: Record<BoardSort, string> = {
+  padrao: "Padrão",
+  novas: "Mais novas",
+  antigas: "Mais antigas",
+  origem: "Origem",
+};
+
+/** Order of the groups under "Origem": the hottest channels first, anything unknown last. */
+const SOURCE_ORDER = [SITE_QUIZ_SOURCE, WHATSAPP_AD_SOURCE, "meta_instant_form", "site_form"];
+
+function sourceRank(source: string): number {
+  const i = SOURCE_ORDER.indexOf(source);
+  return i === -1 ? SOURCE_ORDER.length : i;
+}
+
+/** Newest first, by when she entered the list. */
+function newestFirst(a: FormLeadRow, b: FormLeadRow): number {
+  return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0;
+}
+
+function comparatorFor(sort: BoardSort): (a: FormLeadRow, b: FormLeadRow) => number {
+  switch (sort) {
+    case "novas":
+      return newestFirst;
+    case "antigas":
+      return (a, b) => newestFirst(b, a);
+    case "origem":
+      return (a, b) => sourceRank(a.source) - sourceRank(b.source) || newestFirst(a, b);
+    default:
+      return compareForBoard;
+  }
 }
 
 /** Group the visible leads into their columns, each already sorted. */
 export function groupForBoard(
   rows: FormLeadRow[],
   todayIso: string,
+  sort: BoardSort = "padrao",
 ): Map<BoardColumnKey, FormLeadRow[]> {
   const grouped = new Map<BoardColumnKey, FormLeadRow[]>();
   for (const row of rows) {
@@ -101,7 +164,8 @@ export function groupForBoard(
     if (bucket) bucket.push(row);
     else grouped.set(column, [row]);
   }
-  for (const bucket of grouped.values()) bucket.sort(compareForBoard);
+  const compare = comparatorFor(sort);
+  for (const bucket of grouped.values()) bucket.sort(compare);
   return grouped;
 }
 
