@@ -29,7 +29,7 @@ export function QuickRepliesPanel({ name, onPick, onClose }: { name: string; onP
       if (!live) return;
       if ("error" in res) { setError(res.error); return; }
       setList(remember({ editable: res.editable, categories: res.categories }));
-    });
+    }).catch(() => { if (live) setError("Não foi possível carregar as mensagens prontas."); });
     return () => { live = false; };
   }, []);
 

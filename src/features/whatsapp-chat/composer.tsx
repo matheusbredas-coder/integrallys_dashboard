@@ -188,7 +188,11 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
               placeholder={file ? "Legenda (opcional)" : "Digite uma mensagem"}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); }
+                // Enter sends on a computer; on a phone it's a new line and the button sends, like WhatsApp.
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) {
+                  e.preventDefault();
+                  void submit();
+                }
               }}
               onPaste={(e) => {
                 const pasted = [...e.clipboardData.files][0];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatPhoneBr } from "@/lib/format";
 import { stageLabel } from "@/features/form-leads/types";
 import { Avatar } from "./avatar";
@@ -63,6 +63,35 @@ export function ConversasApp({ initialPhone }: { initialPhone: string | null }) 
   // Restarts (and polls at once) when another chat opens.
   usePolling(poll, POLL_MS, [openPhone]);
 
+  // On a phone the chat is a fixed full-screen pane (globals.css). iOS doesn't
+  // shrink the page for the keyboard, so follow the area actually visible —
+  // otherwise the keyboard covers the text box.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement.style;
+    const sync = () => {
+      root.setProperty("--chat-vh", `${vv.height}px`);
+      root.setProperty("--chat-vv-top", `${vv.offsetTop}px`);
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+      root.removeProperty("--chat-vh");
+      root.removeProperty("--chat-vv-top");
+    };
+  }, []);
+
+  // The phone's back gesture closes the chat (back to the list) instead of leaving the page.
+  useEffect(() => {
+    const onPop = () => setOpenPhone(new URLSearchParams(window.location.search).get("phone"));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   const open = chats?.find((c) => phoneKey(c.phone) === openKey) ?? null;
   const q = norm(query.trim());
   const qDigits = query.replace(/\D/g, "");
@@ -82,9 +111,11 @@ export function ConversasApp({ initialPhone }: { initialPhone: string | null }) 
   ];
 
   const select = (phone: string) => {
+    // Keep the address shareable / reload-safe without a navigation. Opening a chat
+    // from the list adds a history step, so "back" returns to the list.
+    if (openPhone) window.history.replaceState({ conversas: true }, "", `/conversas?phone=${phone}`);
+    else window.history.pushState({ conversas: true }, "", `/conversas?phone=${phone}`);
     setOpenPhone(phone);
-    // Keep the address shareable / reload-safe without a navigation.
-    window.history.replaceState(null, "", `/conversas?phone=${phone}`);
   };
 
   return (
@@ -150,7 +181,12 @@ export function ConversasApp({ initialPhone }: { initialPhone: string | null }) 
           latest={latest && phoneKey(latest.phone) === openKey ? latest.page : null}
           error={threadError}
           refreshNow={poll}
-          onBack={() => { setOpenPhone(null); window.history.replaceState(null, "", "/conversas"); }}
+          onBack={() => {
+            // Undo our own history step when there is one; a chat opened by link has none.
+            if ((window.history.state as { conversas?: boolean } | null)?.conversas) { window.history.back(); return; }
+            setOpenPhone(null);
+            window.history.replaceState(null, "", "/conversas");
+          }}
         />
       ) : (
         <section className="chat-thread chat-placeholder">

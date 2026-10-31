@@ -18,6 +18,8 @@ const QUICK_KEY = "conversas.quickReplies";
 const COLUMN_FITS = "(min-width: 1200px)";
 
 function initialQuickOpen(): boolean {
+  // On a phone the column covers the chat: never open it uninvited.
+  if (!window.matchMedia(COLUMN_FITS).matches) return false;
   try {
     const saved = localStorage.getItem(QUICK_KEY);
     if (saved) return saved === "1";
