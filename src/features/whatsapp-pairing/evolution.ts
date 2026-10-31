@@ -1,4 +1,5 @@
 import "server-only";
+import { evolutionCall } from "@/lib/evolution";
 
 /**
  * Reconnecting the clinic's WhatsApp to Evolution from /settings, when the phone
@@ -9,8 +10,7 @@ import "server-only";
  * Never delete/recreate the instance to "fix" it: that regenerates its token and
  * wipes its webhook, and the bot goes deaf while Evolution still says "connected".
  *
- * Env (server only): EVOLUTION_BASE_URL (public https URL), EVOLUTION_API_KEY
- * (the GLOBAL AUTHENTICATION_API_KEY, which survives a re-pair), EVOLUTION_INSTANCE.
+ * Env and transport: see lib/evolution.ts.
  */
 
 export type ConnectionState = "open" | "connecting" | "close" | "unknown";
@@ -44,25 +44,8 @@ export function normalizePhone(raw: string): string | null {
   return /^55\d{10,11}$/.test(d) ? d : null;
 }
 
-function config() {
-  const base = process.env.EVOLUTION_BASE_URL?.replace(/\/+$/, "");
-  const key = process.env.EVOLUTION_API_KEY;
-  const instance = process.env.EVOLUTION_INSTANCE;
-  if (!base || !key || !instance) return null;
-  return { base, key, instance: encodeURIComponent(instance) };
-}
-
-async function call(path: string, method: "GET" | "DELETE" = "GET"): Promise<unknown> {
-  const c = config();
-  if (!c) throw new Error("Evolution não configurada (EVOLUTION_BASE_URL / EVOLUTION_API_KEY / EVOLUTION_INSTANCE).");
-  const res = await fetch(`${c.base}${path.replace("{instance}", c.instance)}`, {
-    method,
-    headers: { apikey: c.key },
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) throw new Error(`Evolution respondeu ${res.status}`);
-  return res.json();
+function call(path: string, method: "GET" | "DELETE" = "GET"): Promise<unknown> {
+  return evolutionCall(path, { method });
 }
 
 export async function fetchConnectionState(): Promise<ConnectionState> {

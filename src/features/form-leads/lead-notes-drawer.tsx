@@ -32,6 +32,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { formatDateTimeBrt, formatPhoneBr } from "@/lib/format";
+import Link from "next/link";
 import { buildBrWaMeUrl } from "@/features/wa-links/link";
 import { updateFormLeadNotes } from "./actions";
 import { callLogEntries, formatCallAt } from "./call-log";
@@ -154,12 +155,11 @@ export function LeadNotesDrawer({
         )}
 
         {/* The caller works the phone, but half the leads answer faster on WhatsApp —
-            this opens that lead's chat so nobody has to retype the number. */}
-        {waUrl && (
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            this opens that lead's chat inside the CRM (/conversas), on the clinic's
+            WhatsApp, so nobody has to retype the number or leave the CRM. */}
+        {waUrl && row.phone && (
+          <Link
+            href={`/conversas?phone=${encodeURIComponent(row.phone.replace(/\D/g, ""))}`}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
               background: "var(--panel-hi)", border: "1px solid var(--line)", borderRadius: 12,
@@ -169,7 +169,7 @@ export function LeadNotesDrawer({
           >
             <WhatsAppGlyph />
             Abrir conversa no WhatsApp
-          </a>
+          </Link>
         )}
 
         {/* Above the free-text field and outside it on purpose: these are the app's

@@ -14,6 +14,7 @@ const ITEMS: Array<{ href: string; label: string; icon: React.ReactNode; soon?: 
   { href: "/patients", label: "Pacientes", icon: <PatientsIcon /> },
   { href: "/procedimentos", label: "Procedimentos", icon: <ProceduresIcon /> },
   { href: "/marketing", label: "Marketing", icon: <MarketingIcon /> },
+  { href: "/conversas", label: "Conversas", icon: <ChatIcon /> },
   { href: "/settings", label: "Configurações", icon: <SettingsIcon /> },
 ];
 
@@ -96,7 +97,7 @@ export function Sidebar({ email }: { email: string }) {
         </div>
         <nav style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {ITEMS.map((it) => {
-            const active = path === it.href;
+            const active = it.href === "/" ? path === "/" : path.startsWith(it.href);
             return (
               <Link key={it.href} href={it.href} onClick={() => setOpen(false)}
                 title={it.label}
@@ -189,6 +190,14 @@ function MarketingIcon() {
     <svg {...iconProps} aria-hidden>
       <path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1Z" />
       <path d="M17 8.5a4.5 4.5 0 0 1 0 7" /><path d="M20 5.5a8.5 8.5 0 0 1 0 13" />
+    </svg>
+  );
+}
+
+function ChatIcon() {
+  return (
+    <svg {...iconProps} aria-hidden>
+      <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5Z" />
     </svg>
   );
 }

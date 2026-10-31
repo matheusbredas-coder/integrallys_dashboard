@@ -60,6 +60,15 @@ Apply these in order in the Supabase SQL editor (Dashboard → SQL Editor), or v
     Existing rows backfill as an empty history and fall back to `last_call_at` on screen.
     **Depends on 028.** See `docs/marketing-board.md`.
 
+31. `031_whatsapp_uploads_bucket.sql` — private Storage bucket `whatsapp-uploads` for photos, files
+    and voice notes sent from the chat on `/conversas`. The browser uploads into it with a signed
+    upload URL and the server gives Evolution a 1h signed URL to fetch the file. **Must be applied
+    before deploying the chat** — without the bucket, text still sends but every attachment fails
+    with "Bucket not found". Re-runnable (`on conflict do nothing`). See `docs/conversas.md`.
+32. `032_quick_replies.sql` — tables `quick_reply_categories` + `quick_replies` behind the editable
+    "Mensagens prontas" column on `/conversas`, seeded with the starting list. Until it's applied the
+    column shows that list read-only. Re-runnable (seeds only an empty table).
+
 After applying 001/002, sanity-check:
 ```sql
 select count(*) n, sum(receita_total) revenue, sum(numero_vendas) sales from public.clientes_view;
