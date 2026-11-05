@@ -57,6 +57,11 @@ Like WhatsApp (`composer.tsx`, `use-voice-recorder.ts`, `voice-note.tsx`):
   WhatsApp's own `audioMessage.waveform` (64 bytes, base64) when the phone sent one, otherwise made
   up from the message id. Safari gets `?audio=1` (mp4) since it can't play ogg/opus.
 
+The mic is opened RAW (`echoCancellation`/`noiseSuppression`/`autoGainControl` all false) at 128 kbps:
+with the browser's call-style cleanup on, the first live note had the gaps between words gated to
+digital silence and sounded processed. Evolution's re-encode was checked and is transparent (same
+loudness, opus 48 kHz ~97 kbps).
+
 Checked live 2026-11-05: Chrome's webm/opus and Safari's m4a both arrive as a voice note (`ptt`)
 with a waveform — Evolution re-encodes and measures it.
 

@@ -58,7 +58,9 @@ export function useVoiceRecorder() {
 
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // Raw voice, like WhatsApp: the browser's call-style cleanup (noise gate, echo
+      // cancelling, auto volume) cut the gaps between words to dead silence and made it sound processed.
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
       void ctx?.close().catch(() => {});
       return (e as DOMException).name === "NotFoundError"
@@ -80,7 +82,8 @@ export function useVoiceRecorder() {
     }
     const samples = new Uint8Array(analyser?.fftSize ?? 0);
 
-    const mr = new MediaRecorder(stream, { mimeType });
+    // Evolution re-encodes it for WhatsApp anyway; start from a clean copy, not the ~32k default.
+    const mr = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 128_000 });
     const chunks: Blob[] = [];
     const lv: number[] = [];
     mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
