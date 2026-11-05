@@ -1,20 +1,26 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { createUploadUrl, sendFile, sendText } from "./actions";
-import { CloseIcon, FileIcon, MicIcon, PlusIcon, SendIcon, StopIcon, TrashIcon } from "./icons";
+import { BackIcon, CloseIcon, FileIcon, MicIcon, PauseIcon, PlusIcon, SendIcon, TrashIcon } from "./icons";
 import { formatSeconds } from "./parse-message";
 import type { ChatMessage, MessageKind } from "./types";
 import { MAX_UPLOAD_BYTES, UPLOAD_BUCKET, kindForFile, type OutgoingKind } from "./upload";
+import { useVoiceRecorder, type Recording } from "./use-voice-recorder";
+import { VoiceNote } from "./voice-note";
+import { resample } from "./waveform";
 
-/** First format this browser can record in — Chrome: webm, Firefox: ogg, Safari: mp4. */
-function recordingMime(): string | undefined {
-  if (typeof MediaRecorder === "undefined") return undefined;
-  return ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-}
+/** Held at least this long, letting go sends; a shorter tap keeps recording hands-free. */
+const HOLD_MS = 350;
+/** Slide this far left while holding and the recording is thrown away. */
+const CANCEL_PX = 110;
+const LIVE_BARS = 48;
 
-const extFor = (mime: string) => (mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm");
+let pendingSeq = 0;
+
+const sizeLabel = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 
 /** Lets the "Mensagens prontas" column put a text in the box. */
 export type ComposerHandle = { insert: (text: string) => void };
@@ -29,11 +35,15 @@ type Props = {
 
 export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
   const [text, setText] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  // `url` plays an audio file back before it goes.
+  const [file, setFile] = useState<{ file: File; url: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [recSeconds, setRecSeconds] = useState<number | null>(null);
-  const recorder = useRef<{ mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: ReturnType<typeof setInterval> } | null>(null);
+  const rec = useVoiceRecorder();
+  // "hold": finger/mouse still on the mic. "locked": tapped, recording hands-free.
+  const [mode, setMode] = useState<"hold" | "locked">("locked");
+  const [slide, setSlide] = useState(0);
+  const [review, setReview] = useState<Recording | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textArea = useRef<HTMLTextAreaElement>(null);
 
@@ -51,17 +61,8 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
     },
   }), []);
 
-  // Leaving the chat mid-recording: release the microphone, send nothing.
-  useEffect(() => () => {
-    const r = recorder.current;
-    if (!r) return;
-    clearInterval(r.timer);
-    r.mr.onstop = () => r.stream.getTracks().forEach((t) => t.stop());
-    r.mr.stop();
-  }, []);
-
   const optimistic = (kind: MessageKind, body: string | null, fileName: string | null = null) =>
-    onOptimistic({ id: `pending-${Date.now()}`, fromMe: true, at: Date.now(), kind, text: body, fileName, mimetype: null, seconds: null, status: "pending", label: null });
+    onOptimistic({ id: `pending-${Date.now()}-${++pendingSeq}`, fromMe: true, at: Date.now(), kind, text: body, fileName, mimetype: null, seconds: null, waveform: null, status: "pending", label: null });
 
   async function uploadAndSend(f: File, kind: OutgoingKind, caption?: string) {
     if (f.size > MAX_UPLOAD_BYTES) throw new Error("Arquivo maior que 50 MB — o WhatsApp não aceita.");
@@ -89,11 +90,28 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
     }
   }
 
+  function clearFile() {
+    if (file?.url) URL.revokeObjectURL(file.url);
+    setFile(null);
+  }
+
   function submit() {
     if (busy) return;
     if (file) {
-      const f = file, caption = text.trim() || undefined, kind = kindForFile(f.type);
-      setFile(null); setText("");
+      const f = file.file, caption = text.trim() || undefined, kind = kindForFile(f.type);
+      clearFile(); setText("");
+      if (kind === "voice") {
+        // A voice note can't carry a caption: the text follows it as its own message.
+        optimistic("audio", null);
+        if (caption) optimistic("text", caption);
+        return run(async () => {
+          await uploadAndSend(f, "voice");
+          if (caption) {
+            const res = await sendText(phone, caption);
+            if ("error" in res) { setText(caption); throw new Error(res.error); }
+          }
+        });
+      }
       optimistic(kind, caption ?? null, f.name);
       return run(() => uploadAndSend(f, kind, caption));
     }
@@ -107,85 +125,141 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
     });
   }
 
-  async function startRecording() {
-    setError(null);
-    const mimeType = recordingMime();
-    if (!mimeType || !navigator.mediaDevices?.getUserMedia) {
-      setError("Este navegador não grava áudio.");
-      return;
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setError("Sem permissão para usar o microfone. Libere no cadeado da barra de endereço.");
-      return;
-    }
-    const mr = new MediaRecorder(stream, { mimeType });
-    const chunks: Blob[] = [];
-    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    mr.start();
-    const started = Date.now();
-    setRecSeconds(0);
-    const timer = setInterval(() => setRecSeconds(Math.floor((Date.now() - started) / 1000)), 250);
-    recorder.current = { mr, stream, chunks, timer };
+  function sendVoice(r: Recording) {
+    URL.revokeObjectURL(r.url);
+    optimistic("audio", null);
+    void run(() => uploadAndSend(r.file, "voice"));
   }
 
-  function stopRecording(send: boolean) {
-    const r = recorder.current;
-    if (!r) return;
-    recorder.current = null;
-    clearInterval(r.timer);
-    setRecSeconds(null);
-    r.mr.onstop = () => {
-      r.stream.getTracks().forEach((t) => t.stop());
-      if (!send || r.chunks.length === 0) return;
-      const mime = r.mr.mimeType || "audio/webm";
-      const voice = new File(r.chunks, `audio-${Date.now()}.${extFor(mime)}`, { type: mime.split(";")[0] });
-      optimistic("audio", null);
-      void run(() => uploadAndSend(voice, "voice"));
+  /** Mic pressed. Holding records until let go; a quick tap records hands-free. */
+  function pressMic(x: number) {
+    setError(null);
+    setMode("hold");
+    setSlide(0);
+    const t0 = Date.now();
+    let over = false;
+    const end = () => {
+      over = true;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", lock);
+      setSlide(0);
     };
-    r.mr.stop();
+    const move = (e: PointerEvent) => {
+      const dx = Math.min(0, e.clientX - x);
+      setSlide(dx);
+      if (dx < -CANCEL_PX) { end(); rec.cancel(); }
+    };
+    // Let go after holding: send (unless it was too short to be on purpose).
+    const up = () => {
+      end();
+      if (Date.now() - t0 < HOLD_MS || !rec.isLive()) { setMode("locked"); return; }
+      void rec.stop().then((r) => {
+        if (!r) return;
+        if (r.seconds < 1) { URL.revokeObjectURL(r.url); setError("Áudio curto demais. Segure o microfone enquanto fala."); return; }
+        sendVoice(r);
+      });
+    };
+    // The phone took the gesture (a call, a scroll): keep what's being recorded, hands-free.
+    const lock = () => { end(); setMode("locked"); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", lock);
+    void rec.start().then((err) => {
+      if (err) { if (!over) end(); setError(err); }
+    });
+  }
+
+  async function finishToReview() {
+    const r = await rec.stop();
+    if (r) setReview(r);
+  }
+
+  async function finishAndSend() {
+    const r = await rec.stop();
+    if (r) sendVoice(r);
+  }
+
+  function discardReview() {
+    if (review) URL.revokeObjectURL(review.url);
+    setReview(null);
   }
 
   function pickFile(f: File | undefined | null) {
     if (!f) return;
     if (f.size > MAX_UPLOAD_BYTES) { setError("Arquivo maior que 50 MB — o WhatsApp não aceita."); return; }
     setError(null);
-    setFile(f);
+    if (file?.url) URL.revokeObjectURL(file.url);
+    setFile({ file: f, url: kindForFile(f.type) === "voice" ? URL.createObjectURL(f) : null });
     textArea.current?.focus();
   }
 
-  const recording = recSeconds !== null;
+  const holding = rec.recording && mode === "hold";
+  const showMic = holding || (!review && !rec.recording && !text.trim() && !file);
+  const liveBars = resample(rec.levels, Math.min(LIVE_BARS, rec.levels.length));
 
   return (
     <div className="composer">
       {error && <div className="composer-error" role="alert">{error}</div>}
       {file && (
         <div className="composer-file">
-          <FileIcon />
-          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</span>
-          <span className="muted" style={{ fontSize: 11.5 }}>{(file.size / 1024 / 1024).toFixed(1)} MB</span>
-          <button type="button" className="icon-btn" onClick={() => setFile(null)} aria-label="Tirar arquivo"><CloseIcon /></button>
+          {file.url ? (
+            <VoiceNote src={file.url} seconds={null} waveform={null} seed={file.file.name} />
+          ) : (
+            <>
+              <FileIcon />
+              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.file.name}</span>
+            </>
+          )}
+          <span className="muted" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{sizeLabel(file.file.size)}</span>
+          <button type="button" className="icon-btn" onClick={clearFile} aria-label="Tirar arquivo"><CloseIcon /></button>
         </div>
       )}
       <div className="composer-row">
-        {recording ? (
+        {review ? (
+          // Stopped: listen first, then send or throw away.
           <>
-            <button type="button" className="icon-btn" onClick={() => stopRecording(false)} aria-label="Descartar áudio" title="Descartar"><TrashIcon /></button>
-            <div className="composer-recording"><span className="rec-dot" aria-hidden /> Gravando {formatSeconds(recSeconds)}</div>
-            <button type="button" className="send-btn go" onClick={() => stopRecording(true)} aria-label="Enviar áudio" title="Parar e enviar"><StopIcon /></button>
+            <button type="button" className="icon-btn" onClick={discardReview} aria-label="Apagar áudio" title="Apagar"><TrashIcon /></button>
+            <div className="composer-review">
+              <VoiceNote src={review.url} seconds={review.seconds} waveform={review.levels} seed={review.url} />
+            </div>
+            <button type="button" className="send-btn go" onClick={() => { const r = review; setReview(null); sendVoice(r); }} disabled={busy} aria-label="Enviar áudio" title="Enviar"><SendIcon /></button>
+          </>
+        ) : holding ? (
+          // Holding the mic: let go to send, slide left to cancel.
+          <>
+            <div className="composer-recording">
+              <span className="rec-dot" aria-hidden />
+              <span className="rec-time">{formatSeconds(rec.seconds)}</span>
+              <span className="rec-cancel-hint" style={{ transform: `translateX(${slide}px)`, opacity: 1 + slide / CANCEL_PX }}>
+                <BackIcon /> Deslize para cancelar
+              </span>
+            </div>
+          </>
+        ) : rec.recording ? (
+          // Hands-free: bin, live bars, pause to listen, send.
+          <>
+            <button type="button" className="icon-btn" onClick={rec.cancel} aria-label="Descartar áudio" title="Descartar"><TrashIcon /></button>
+            <div className="composer-recording">
+              <span className="rec-dot" aria-hidden />
+              <span className="rec-time">{formatSeconds(rec.seconds)}</span>
+              <span className="rec-bars" aria-hidden>
+                {liveBars.map((h, i) => <span key={i} style={{ height: `${Math.max(8, h)}%` }} />)}
+              </span>
+            </div>
+            <button type="button" className="icon-btn rec-pause" onClick={() => void finishToReview()} aria-label="Parar e ouvir antes de enviar" title="Parar e ouvir"><PauseIcon /></button>
+            <button type="button" className="send-btn go" onClick={() => void finishAndSend()} aria-label="Enviar áudio" title="Enviar"><SendIcon /></button>
           </>
         ) : (
           <>
-            <button type="button" className="icon-btn" onClick={() => fileInput.current?.click()} disabled={busy} aria-label="Anexar foto ou arquivo" title="Foto, vídeo ou arquivo"><PlusIcon /></button>
+            <button type="button" className="icon-btn" onClick={() => fileInput.current?.click()} disabled={busy} aria-label="Anexar foto, áudio ou arquivo" title="Foto, vídeo, áudio ou arquivo"><PlusIcon /></button>
             <input ref={fileInput} type="file" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
             <textarea
               ref={textArea}
               className="composer-input"
               rows={1}
               value={text}
-              placeholder={file ? "Legenda (opcional)" : "Digite uma mensagem"}
+              placeholder={file ? (file.url ? "Mensagem (vai depois do áudio)" : "Legenda (opcional)") : "Digite uma mensagem"}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 // Enter sends on a computer; on a phone it's a new line and the button sends, like WhatsApp.
@@ -199,12 +273,25 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
                 if (pasted) { e.preventDefault(); pickFile(pasted); }
               }}
             />
-            {text.trim() || file ? (
+            {(text.trim() || file) && (
               <button type="button" className="send-btn go" onClick={() => void submit()} disabled={busy} aria-label="Enviar" title="Enviar (Enter)"><SendIcon /></button>
-            ) : (
-              <button type="button" className="send-btn" onClick={() => void startRecording()} disabled={busy} aria-label="Gravar áudio" title="Gravar áudio"><MicIcon /></button>
             )}
           </>
+        )}
+        {/* Same element idle and held, so a phone keeps following the finger once recording starts. */}
+        {showMic && (
+          <button
+            type="button"
+            className={`send-btn mic${holding ? " rec-hold" : ""}`}
+            disabled={busy}
+            aria-label="Gravar áudio"
+            title="Clique para gravar, ou segure e solte para enviar"
+            onPointerDown={(e) => { if (e.button !== 0 || holding) return; e.preventDefault(); pressMic(e.clientX); }}
+            onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !holding) { e.preventDefault(); setMode("locked"); void rec.start().then((err) => err && setError(err)); } }}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <MicIcon />
+          </button>
         )}
       </div>
     </div>

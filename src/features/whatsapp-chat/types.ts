@@ -17,6 +17,8 @@ export type ChatMessage = {
   mimetype: string | null;
   /** Audio/video length. */
   seconds: number | null;
+  /** Voice-note loudness, 0–100 per slice, as the sender's phone measured it. */
+  waveform: number[] | null;
   status: MessageStatus | null;
   /** "Localização", "Contato", … for kinds the CRM shows only as a label. */
   label: string | null;

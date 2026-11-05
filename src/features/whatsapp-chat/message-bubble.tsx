@@ -4,8 +4,8 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "./format-time";
 import { CloseIcon, DownloadIcon, FileIcon, Ticks } from "./icons";
-import { formatSeconds } from "./parse-message";
 import type { ChatMessage } from "./types";
+import { VoiceNote } from "./voice-note";
 
 const mediaUrl = (id: string, q = "") => `/api/whatsapp/media/${encodeURIComponent(id)}${q}`;
 
@@ -41,12 +41,7 @@ export function MessageBubble({ m, pending, tail }: { m: ChatMessage; pending?: 
       );
       break;
     case "audio":
-      body = (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <audio controls preload="none" src={audioSrc(m.id)} className="bubble-audio" />
-          {m.seconds ? <span className="muted" style={{ fontSize: 11 }}>{formatSeconds(m.seconds)}</span> : null}
-        </div>
-      );
+      body = <VoiceNote src={audioSrc(m.id)} seconds={m.seconds} waveform={m.waveform} seed={m.id} />;
       break;
     case "video":
       body = (
@@ -76,7 +71,7 @@ export function MessageBubble({ m, pending, tail }: { m: ChatMessage; pending?: 
 
   return (
     <div className={`bubble-row${m.fromMe ? " me" : ""}${tail ? " first" : ""}`}>
-      <div className={`bubble${m.fromMe ? " me" : ""}${m.kind === "sticker" ? " bare" : tail ? " tail" : ""}${m.kind === "text" ? " inline-meta" : ""}`} style={pending ? { opacity: .6 } : undefined}>
+      <div className={`bubble${m.fromMe ? " me" : ""}${m.kind === "sticker" ? " bare" : tail ? " tail" : ""}${m.kind === "text" || (m.kind === "audio" && !pending) ? " inline-meta" : ""}`} style={pending ? { opacity: .6 } : undefined}>
         {body}
         <div className="bubble-meta">
           <span>{clock(m.at)}</span>

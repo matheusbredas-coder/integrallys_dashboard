@@ -16,7 +16,7 @@ receives — the bot's, the ones typed on the phone, the CRM's. The CRM keeps no
 | photo / audio / file | `POST /chat/getBase64FromMediaMessage`, streamed by `/api/whatsapp/media/[id]` |
 | send text | `POST /message/sendText` |
 | send photo / video / file | browser → Storage bucket `whatsapp-uploads` (signed upload URL) → `POST /message/sendMedia` with a 1h signed URL |
-| send voice note | same upload, then `POST /message/sendWhatsAppAudio` (Evolution re-encodes to ogg/opus) |
+| send voice note | same upload, then `POST /message/sendWhatsAppAudio` (Evolution re-encodes to ogg/opus) — recorded in the CRM, or any attached audio file (mp3, m4a, wav…) |
 
 The page polls ONE route, `/api/whatsapp/poll`, every 3s (nothing while the tab is hidden): the
 list plus the newest page of the open chat. The page sends the versions it already holds
@@ -45,6 +45,20 @@ writers — a `bot_leads` row from the last 30 days that is not a confirmation t
 (`origin = 'confirmation'`) and not a Gestek patient (`clientes_view.telefone`). Patients,
 suppliers and staff stay out. `CONVERSAS_ALWAYS_SHOW` (comma-separated) adds numbers by hand, for
 testing. The routes and actions refuse any number not in the list.
+
+## Voice notes
+
+Like WhatsApp (`composer.tsx`, `use-voice-recorder.ts`, `voice-note.tsx`):
+- **Tap the mic**: records hands-free — bin, live bars, pause (stop and listen first), send.
+- **Hold the mic**: records while held; let go sends, slide left cancels. The mic button stays the
+  same DOM node idle and held, or a phone loses the finger mid-gesture. Under 1s held is dropped.
+- **Attach an audio file**: goes as a voice note too (any caption follows as its own text).
+- **Playing**: one at a time, bars fill as it plays (tap/drag to jump), 1× / 1.5× / 2×. The bars are
+  WhatsApp's own `audioMessage.waveform` (64 bytes, base64) when the phone sent one, otherwise made
+  up from the message id. Safari gets `?audio=1` (mp4) since it can't play ogg/opus.
+
+Checked live 2026-11-05: Chrome's webm/opus and Safari's m4a both arrive as a voice note (`ptt`)
+with a waveform — Evolution re-encodes and measures it.
 
 ## The bot
 

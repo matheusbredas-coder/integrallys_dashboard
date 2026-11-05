@@ -994,7 +994,44 @@ html[data-theme="light"] .chat-shell {
 .bubble-media-btn { display: block; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .bubble-image { display: block; max-width: 100%; width: 300px; max-height: 340px; object-fit: cover; border-radius: 6px; margin-bottom: 4px; background: var(--wa-panel); }
 .bubble-sticker { display: block; width: 130px; height: 130px; object-fit: contain; }
-.bubble-audio { width: 270px; max-width: 100%; height: 40px; }
+/* Voice note: play, bars that fill as it plays, time; 1×/1.5×/2× once started. */
+.voice-note { display: flex; align-items: center; gap: 8px; width: 300px; max-width: 100%; padding: 2px 0 0; }
+.voice-play {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none; padding: 0; cursor: pointer;
+  border: 0; border-radius: 50%; background: transparent; color: var(--wa-muted);
+}
+.voice-play:hover { color: var(--wa-txt); }
+.voice-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.voice-bars {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 2px; height: 30px; cursor: pointer; touch-action: none; outline: 0;
+}
+.voice-bars:focus-visible { outline: 2px solid var(--wa-green); outline-offset: 2px; border-radius: 4px; }
+.voice-bars > span:not(.voice-knob) {
+  flex: 1; min-width: 2px; max-width: 4px; border-radius: 2px;
+  background: color-mix(in srgb, var(--wa-txt) 32%, transparent); transition: background .1s;
+}
+.voice-bars > span.on { background: var(--wa-blue); }
+.voice-knob {
+  position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: var(--wa-blue); pointer-events: none;
+}
+.voice-time { font-size: 11px; color: var(--wa-meta); min-height: 14px; }
+.voice-mic, .voice-speed {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%;
+}
+.voice-mic { color: var(--wa-blue); background: color-mix(in srgb, var(--wa-blue) 14%, transparent); }
+.voice-speed {
+  width: auto; min-width: 38px; height: 24px; padding: 0 8px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 600; border: 0; color: var(--wa-txt);
+  background: color-mix(in srgb, var(--wa-txt) 16%, transparent);
+}
+.voice-spinner {
+  width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--wa-muted) 35%, transparent);
+  border-top-color: var(--wa-muted); animation: voice-spin .8s linear infinite;
+}
+@keyframes voice-spin { to { transform: rotate(360deg); } }
+/* Time and ticks sit at the bottom right, on the voice note's time row. */
+.bubble.inline-meta .voice-note { padding-bottom: 0; }
 .bubble-doc {
   display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: 100%; padding: 12px; margin-bottom: 4px;
   border-radius: 6px; background: color-mix(in srgb, #000 12%, transparent); color: var(--wa-txt); text-decoration: none; font-size: 13.5px;
@@ -1033,7 +1070,16 @@ html[data-theme="light"] .chat-shell {
   display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13.5px;
   border-radius: 14px; background: var(--wa-input); box-shadow: 0 1px 2px rgba(11,20,26,.15);
 }
-.composer-recording { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 40px; padding-left: 6px; }
+.composer-recording { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 15px; min-height: 40px; padding-left: 8px; overflow: hidden; }
+.rec-time { font-variant-numeric: tabular-nums; min-width: 34px; }
+.rec-bars { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 26px; overflow: hidden; }
+.rec-bars span { flex: none; width: 3px; border-radius: 2px; background: var(--wa-muted); }
+.rec-cancel-hint { flex: 1; display: flex; align-items: center; justify-content: center; gap: 2px; color: var(--wa-muted); font-size: 14px; white-space: nowrap; }
+.composer-review { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 4px; }
+.composer-review .voice-note, .composer-file .voice-note { width: 100%; }
+/* The mic: no text selection or page scroll from a long press, so holding it records. */
+.chat-shell .send-btn.mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chat-shell .send-btn.mic.rec-hold { background: #f15c6d; color: #fff; transform: scale(1.2); transition: transform .12s; }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #f15c6d; animation: rec-pulse 1s ease-in-out infinite alternate; }
 @keyframes rec-pulse { from { opacity: 1; } to { opacity: .3; } }
 .composer-error {
@@ -1108,7 +1154,7 @@ html[data-theme="light"] .chat-shell {
   .chat-messages { padding: 10px 10px; }
   .bubble { max-width: 85%; }
   .bubble-image { width: 240px; }
-  .bubble-audio { width: 230px; }
+  .voice-note { width: 250px; }
   .bubble-doc { min-width: 0; }
   .composer { padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
   .quick-replies { width: 100%; }
@@ -1116,5 +1162,5 @@ html[data-theme="light"] .chat-shell {
   .composer-input, .chat-search input, .quick-title-input, .quick-body-input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rec-dot { animation: none; }
+  .rec-dot, .voice-spinner { animation: none; }
 }

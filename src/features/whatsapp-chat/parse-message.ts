@@ -68,6 +68,17 @@ const MEDIA: Record<string, MessageKind> = {
   stickerMessage: "sticker",
 };
 
+/** WhatsApp ships a voice note's shape as 64 bytes (0–100), base64 in Evolution's JSON. */
+function waveformOf(v: unknown): number[] | null {
+  let bars: number[] = [];
+  if (typeof v === "string" && v) {
+    try { bars = Array.from(atob(v), (c) => c.charCodeAt(0)); } catch { return null; }
+  } else if (obj(v)) {
+    bars = Object.values(v as Rec).filter((n): n is number => typeof n === "number");
+  }
+  return bars.length ? bars.map((n) => Math.min(100, n)) : null;
+}
+
 const STATUS_RANK: Record<string, [number, MessageStatus]> = {
   ERROR: [0, "error"],
   PENDING: [1, "pending"],
@@ -99,7 +110,7 @@ export function parseMessage(record: unknown): ChatMessage | null {
   const m = unwrap(raw);
   const fromMe = key.fromMe === true;
   const at = (num(r.messageTimestamp) ?? 0) * 1000;
-  const base = { id, fromMe, at, fileName: null, mimetype: null, seconds: null, label: null };
+  const base = { id, fromMe, at, fileName: null, mimetype: null, seconds: null, waveform: null, label: null };
   const status = fromMe ? statusOf(r) : null;
 
   const text = str(m.conversation) ?? str(obj(m.extendedTextMessage)?.text) ?? richText(m);
@@ -115,6 +126,7 @@ export function parseMessage(record: unknown): ChatMessage | null {
       fileName: str(media.fileName) ?? str(media.title),
       mimetype: str(media.mimetype),
       seconds: num(media.seconds),
+      waveform: kind === "audio" ? waveformOf(media.waveform) : null,
       status,
     };
   }

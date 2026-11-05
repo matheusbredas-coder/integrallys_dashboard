@@ -22,6 +22,13 @@ describe("parseMessage", () => {
     expect(parseMessage(rec({ stickerMessage: { mimetype: "image/webp" } }))?.kind).toBe("sticker");
   });
 
+  it("decodes a voice note's waveform", () => {
+    const m = parseMessage(rec({ audioMessage: { seconds: 7, ptt: true, waveform: btoa(String.fromCharCode(0, 50, 100, 120)) } }));
+    expect(m?.waveform).toEqual([0, 50, 100, 100]);
+    expect(parseMessage(rec({ audioMessage: { seconds: 7, waveform: { 0: 10, 1: 90 } } }))?.waveform).toEqual([10, 90]);
+    expect(parseMessage(rec({ audioMessage: { seconds: 7 } }))?.waveform).toBeNull();
+  });
+
   it("unwraps a document sent with a caption and ephemeral messages", () => {
     const doc = { documentWithCaptionMessage: { message: { documentMessage: { fileName: "a.pdf", caption: "segue" } } } };
     expect(parseMessage(rec(doc))).toMatchObject({ kind: "document", fileName: "a.pdf", text: "segue" });

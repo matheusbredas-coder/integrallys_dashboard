@@ -11,8 +11,15 @@ export const SendIcon = () => (
 export const MicIcon = () => (
   <svg {...p} width={18} height={18}><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M19 10v1a7 7 0 0 1-14 0v-1" /><line x1="12" y1="18" x2="12" y2="22" /></svg>
 );
-export const StopIcon = () => (
-  <svg {...p} width={16} height={16}><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+export const PauseIcon = () => (
+  <svg {...p} width={18} height={18}><line x1="9" y1="5" x2="9" y2="19" /><line x1="15" y1="5" x2="15" y2="19" /></svg>
+);
+/** Filled, like the play/pause of a WhatsApp voice note. */
+export const PlayFilledIcon = () => (
+  <svg viewBox="0 0 24 24" width={22} height={22} fill="currentColor" aria-hidden><path d="M8 5.1v13.8c0 .8.9 1.3 1.6.8l10.6-6.9a1 1 0 0 0 0-1.6L9.6 4.3c-.7-.5-1.6 0-1.6.8z" /></svg>
+);
+export const PauseFilledIcon = () => (
+  <svg viewBox="0 0 24 24" width={22} height={22} fill="currentColor" aria-hidden><rect x="6" y="4.5" width="4" height="15" rx="1.2" /><rect x="14" y="4.5" width="4" height="15" rx="1.2" /></svg>
 );
 export const TrashIcon = () => (
   <svg {...p} width={16} height={16}><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></svg>
