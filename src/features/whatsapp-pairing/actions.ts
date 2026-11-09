@@ -1,7 +1,7 @@
 "use server";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { fetchConnectionState, normalizePhone, requestPairing, type ConnectionState, type PairingResult } from "./evolution";
+import { disconnect, fetchConnectionState, normalizePhone, requestPairing, type ConnectionState, type PairingResult } from "./evolution";
 
 async function signedIn(): Promise<boolean> {
   const auth = await createSupabaseServerClient();
@@ -16,6 +16,16 @@ export async function getWhatsAppState(): Promise<{ state: ConnectionState } | {
   } catch (e) {
     console.error("[whatsapp-pairing] state failed", e);
     return { error: "Não foi possível falar com a Evolution." };
+  }
+}
+
+export async function disconnectWhatsApp(): Promise<{ state: ConnectionState } | { error: string }> {
+  if (!(await signedIn())) return { error: "Sessão expirada. Entre novamente." };
+  try {
+    return { state: await disconnect() };
+  } catch (e) {
+    console.error("[whatsapp-pairing] logout failed", e);
+    return { error: "Não foi possível desconectar. Tente de novo." };
   }
 }
 

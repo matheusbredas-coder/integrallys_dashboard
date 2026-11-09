@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { normalizePhone, pairingFrom, requestPairing, stateFrom } from "./evolution";
+import { disconnect, normalizePhone, pairingFrom, requestPairing, stateFrom } from "./evolution";
 
 describe("stateFrom", () => {
   test("reads the instance state", () => expect(stateFrom({ instance: { state: "close" } })).toBe("close"));
@@ -68,5 +68,24 @@ describe("requestPairing", () => {
     const urls = stub([{ base64: "data:qr", pairingCode: null }, { instance: { state: "open" } }]);
     expect(await requestPairing("5527999687380")).toEqual({ state: "open" });
     expect(urls.some((u) => u.includes("/logout/"))).toBe(false);
+  });
+});
+
+describe("disconnect", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  test("logs out the same instance (never deletes it) and reports the new state", async () => {
+    vi.stubEnv("EVOLUTION_BASE_URL", "https://evo.test");
+    vi.stubEnv("EVOLUTION_API_KEY", "k");
+    vi.stubEnv("EVOLUTION_INSTANCE", "Integrallys");
+    const calls: { url: string; method?: string }[] = [];
+    const bodies: unknown[] = [{ status: "SUCCESS" }, { instance: { state: "close" } }];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { method?: string }) => {
+      calls.push({ url, method: init?.method });
+      return { ok: true, json: async () => bodies.shift() ?? {} };
+    }));
+    expect(await disconnect()).toBe("close");
+    expect(calls[0]).toEqual({ url: "https://evo.test/instance/logout/Integrallys", method: "DELETE" });
+    expect(calls.some((c) => c.url.includes("/instance/delete/"))).toBe(false);
   });
 });

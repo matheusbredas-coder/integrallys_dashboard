@@ -6,7 +6,8 @@ import { evolutionCall } from "@/lib/evolution";
  * unlinks it. Only two Evolution calls, both on the SAME instance:
  *   GET /instance/connectionState/<instance>  → is it linked?
  *   GET /instance/connect/<instance>[?number=] → QR code + pairing code
- *   DELETE /instance/logout/<instance>         → ends a stale QR session (only when NOT open)
+ *   DELETE /instance/logout/<instance>         → ends a stale QR session (only when NOT open),
+ *                                                or unlinks the phone when staff press "Desconectar"
  * Never delete/recreate the instance to "fix" it: that regenerates its token and
  * wipes its webhook, and the bot goes deaf while Evolution still says "connected".
  *
@@ -50,6 +51,16 @@ function call(path: string, method: "GET" | "DELETE" = "GET"): Promise<unknown> 
 
 export async function fetchConnectionState(): Promise<ConnectionState> {
   return stateFrom(await call("/instance/connectionState/{instance}"));
+}
+
+/**
+ * Unlinks the clinic's phone from the system (the device disappears from
+ * "Dispositivos conectados"). Logout only — the instance, its token and its
+ * webhook stay, so a fresh QR code reconnects everything as it was.
+ */
+export async function disconnect(): Promise<ConnectionState> {
+  await call("/instance/logout/{instance}", "DELETE");
+  return fetchConnectionState();
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

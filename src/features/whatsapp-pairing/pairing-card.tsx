@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { generatePairing, getWhatsAppState } from "./actions";
+import { disconnectWhatsApp, generatePairing, getWhatsAppState } from "./actions";
 import type { ConnectionState, PairingResult } from "./evolution";
 
 const OK = "#6bbf73";
@@ -57,6 +57,21 @@ export function WhatsAppPairingCard({ initialState }: { initialState: Connection
     });
   }
 
+  function unlink() {
+    if (!window.confirm(
+      "Desconectar o WhatsApp da clínica do sistema?\n\n" +
+      "Até conectar de novo pelo QR code, o CRM e o robô não enviam nem recebem mensagens. " +
+      "O celular continua funcionando normalmente.",
+    )) return;
+    setError(null);
+    setResult(null);
+    startTransition(async () => {
+      const res = await disconnectWhatsApp();
+      if ("error" in res) { setError(res.error); return; }
+      setState(res.state);
+    });
+  }
+
   const color = state === "open" ? OK : BAD;
   const btn: React.CSSProperties = {
     background: "var(--gold)", color: "#0a0a0b", border: "none", borderRadius: 12,
@@ -80,9 +95,16 @@ export function WhatsAppPairingCard({ initialState }: { initialState: Connection
         <span style={{ fontSize: 14, fontWeight: 600 }}>
           Status: <span style={{ color }}>{LABEL[state]}</span>
         </span>
-        <button type="button" onClick={() => startTransition(refresh)} disabled={pending} style={ghost}>
-          Verificar de novo
-        </button>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button type="button" onClick={() => startTransition(refresh)} disabled={pending} style={ghost}>
+            Verificar de novo
+          </button>
+          {state === "open" && (
+            <button type="button" onClick={unlink} disabled={pending} style={{ ...ghost, color: BAD, borderColor: BAD }}>
+              {pending ? "Desconectando…" : "Desconectar"}
+            </button>
+          )}
+        </div>
       </div>
 
       {state !== "open" && (
