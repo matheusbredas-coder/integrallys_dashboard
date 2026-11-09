@@ -63,6 +63,11 @@ describe("parseMessage", () => {
     const theirs = rec({ conversation: "ok" }, { MessageUpdate: [{ status: "READ" }] });
     expect(parseMessage(theirs)?.status).toBeNull();
   });
+
+  it("shows our message as sent while WhatsApp hasn't confirmed delivery yet", () => {
+    const noAck = rec({ conversation: "ok" }, { key: { id: "X", fromMe: true }, MessageUpdate: [] });
+    expect(parseMessage(noAck)?.status).toBe("sent");
+  });
 });
 
 describe("previewOf", () => {

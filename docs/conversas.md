@@ -52,7 +52,12 @@ Like WhatsApp (`composer.tsx`, `use-voice-recorder.ts`, `voice-note.tsx`):
 - **Tap the mic**: records hands-free — bin, live bars, pause (stop and listen first), send.
 - **Hold the mic**: records while held; let go sends, slide left cancels. The mic button stays the
   same DOM node idle and held, or a phone loses the finger mid-gesture. Under 1s held is dropped.
-- **Attach an audio file**: goes as a voice note too (any caption follows as its own text).
+  Slide rules (2026-11-09): cancel at 30% of the row (min 80px); the button follows the finger and
+  the hint never fades below 35%; letting go past HALF that distance cancels (it used to send what
+  she was throwing away); the phone stealing the gesture (`pointercancel`/lost capture) after 20px
+  of slide cancels, before that it switches to hands-free. Pointer captured on the button.
+- **Attach an audio file**: goes as a voice note too (any caption follows as its own text), converted
+  to WAV like a recording.
 - **Playing**: one at a time, bars fill as it plays (tap/drag to jump), 1× / 1.5× / 2×. The bars are
   WhatsApp's own `audioMessage.waveform` (64 bytes, base64) when the phone sent one, otherwise made
   up from the message id. Safari gets `?audio=1` (mp4) since it can't play ogg/opus.
@@ -62,8 +67,18 @@ with the browser's call-style cleanup on, the first live note had the gaps betwe
 digital silence and sounded processed. Evolution's re-encode was checked and is transparent (same
 loudness, opus 48 kHz ~97 kbps).
 
-Checked live 2026-11-05: Chrome's webm/opus and Safari's m4a both arrive as a voice note (`ptt`)
-with a waveform — Evolution re-encodes and measures it.
+**Everything goes to Evolution as WAV** (`voice-wav.ts` + `wav.ts`, 2026-11-09): the browser decodes
+its own recording, mixes to mono at 24 kHz, applies ONE fixed gain (loudest point → 0.9, at most ×16)
+and writes 16-bit WAV (~2.9 MB/min). Why: iPhone Safari records *fragmented* MP4 and Evolution's
+converter keeps only the first fragment — every iPhone note before this arrived as exactly 0.994s
+(WhatsApp showed `0:00`) while the upload was 14–15s. Chrome's webm arrived whole but quiet (raw mic,
+peaks around -30 dB). If decoding fails the original file goes, so a note is never lost.
+Checked 2026-11-09: the 3 cut iPhone uploads convert in WebKit to their full length; a WAV sent to
+the test number came back from WhatsApp at full length with `seconds` filled in.
+
+**Ticks**: a message of ours with no status in Evolution shows ONE tick, not the clock. API sends
+get no SERVER_ACK stored and DELIVERY_ACK can take minutes; the clock is only for the greyed-out
+bubble still on its way.
 
 ## The bot
 

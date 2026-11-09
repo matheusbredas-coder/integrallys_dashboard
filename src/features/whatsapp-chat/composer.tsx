@@ -9,12 +9,16 @@ import type { ChatMessage, MessageKind } from "./types";
 import { MAX_UPLOAD_BYTES, UPLOAD_BUCKET, kindForFile, type OutgoingKind } from "./upload";
 import { useVoiceRecorder, type Recording } from "./use-voice-recorder";
 import { VoiceNote } from "./voice-note";
+import { toVoiceWav } from "./voice-wav";
 import { resample } from "./waveform";
 
 /** Held at least this long, letting go sends; a shorter tap keeps recording hands-free. */
 const HOLD_MS = 350;
-/** Slide this far left while holding and the recording is thrown away. */
-const CANCEL_PX = 110;
+/** Slide this far left while holding (a third of the row, never less than 80px) and the recording is thrown away. */
+const CANCEL_SHARE = 0.3;
+const CANCEL_MIN_PX = 80;
+/** Already this far left when the phone takes the gesture away: she meant to cancel. */
+const SLID_PX = 20;
 const LIVE_BARS = 48;
 
 let pendingSeq = 0;
@@ -43,6 +47,7 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
   // "hold": finger/mouse still on the mic. "locked": tapped, recording hands-free.
   const [mode, setMode] = useState<"hold" | "locked">("locked");
   const [slide, setSlide] = useState(0);
+  const [cancelPx, setCancelPx] = useState(CANCEL_MIN_PX);
   const [review, setReview] = useState<Recording | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textArea = useRef<HTMLTextAreaElement>(null);
@@ -105,7 +110,8 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
         optimistic("audio", null);
         if (caption) optimistic("text", caption);
         return run(async () => {
-          await uploadAndSend(f, "voice");
+          // An .m4a from an iPhone would be cut to 1s by Evolution, same as a recording.
+          await uploadAndSend((await toVoiceWav(f, f.name))?.file ?? f, "voice");
           if (caption) {
             const res = await sendText(phone, caption);
             if ("error" in res) { setText(caption); throw new Error(res.error); }
@@ -132,26 +138,41 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
   }
 
   /** Mic pressed. Holding records until let go; a quick tap records hands-free. */
-  function pressMic(x: number) {
+  function pressMic(e: React.PointerEvent<HTMLButtonElement>) {
+    const btn = e.currentTarget, id = e.pointerId, x = e.clientX, t0 = Date.now();
+    const limit = Math.max(CANCEL_MIN_PX, (btn.parentElement?.clientWidth ?? 0) * CANCEL_SHARE);
     setError(null);
     setMode("hold");
     setSlide(0);
-    const t0 = Date.now();
+    setCancelPx(limit);
+    // Moves and the release keep coming to the button even once the finger leaves it.
+    try { btn.setPointerCapture(id); } catch { /* window listeners still see them */ }
+    let dx = 0;
     let over = false;
     const end = () => {
       over = true;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", lock);
+      window.removeEventListener("pointercancel", taken);
+      btn.removeEventListener("lostpointercapture", taken);
       setSlide(0);
     };
-    const move = (e: PointerEvent) => {
-      const dx = Math.min(0, e.clientX - x);
+    const throwAway = () => {
+      end();
+      rec.cancel();
+      if ("vibrate" in navigator) navigator.vibrate(30);
+    };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id || over) return;
+      dx = Math.min(0, ev.clientX - x);
       setSlide(dx);
-      if (dx < -CANCEL_PX) { end(); rec.cancel(); }
+      if (dx <= -limit) throwAway();
     };
     // Let go after holding: send (unless it was too short to be on purpose).
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== id || over) return;
+      // Halfway to cancelling is not "send": throwing away what she meant to send is the smaller mistake.
+      if (dx <= -limit / 2) { throwAway(); return; }
       end();
       if (Date.now() - t0 < HOLD_MS || !rec.isLive()) { setMode("locked"); return; }
       void rec.stop().then((r) => {
@@ -160,11 +181,19 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
         sendVoice(r);
       });
     };
-    // The phone took the gesture (a call, a scroll): keep what's being recorded, hands-free.
-    const lock = () => { end(); setMode("locked"); };
+    // The phone took the gesture (a call, a system swipe). Mid-slide she was cancelling;
+    // otherwise keep what's being recorded, hands-free.
+    const taken = (ev: PointerEvent) => {
+      if (ev.pointerId !== id || over) return;
+      if (dx <= -SLID_PX) { throwAway(); return; }
+      end();
+      setMode("locked");
+    };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", lock);
+    window.addEventListener("pointercancel", taken);
+    // lostpointercapture also follows every normal release; `up` has run by then and `over` is set.
+    btn.addEventListener("lostpointercapture", taken);
     void rec.start().then((err) => {
       if (err) { if (!over) end(); setError(err); }
     });
@@ -231,7 +260,7 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
             <div className="composer-recording">
               <span className="rec-dot" aria-hidden />
               <span className="rec-time">{formatSeconds(rec.seconds)}</span>
-              <span className="rec-cancel-hint" style={{ transform: `translateX(${slide}px)`, opacity: 1 + slide / CANCEL_PX }}>
+              <span className="rec-cancel-hint" style={{ transform: `translateX(${slide}px)`, opacity: Math.max(0.35, 1 + (slide / cancelPx) * 0.65) }}>
                 <BackIcon /> Deslize para cancelar
               </span>
             </div>
@@ -286,7 +315,9 @@ export function Composer({ phone, handle, onOptimistic, onSent }: Props) {
             disabled={busy}
             aria-label="Gravar áudio"
             title="Clique para gravar, ou segure e solte para enviar"
-            onPointerDown={(e) => { if (e.button !== 0 || holding) return; e.preventDefault(); pressMic(e.clientX); }}
+            // Held: the button follows the finger to the left, like WhatsApp.
+            style={holding && slide ? { transform: `translateX(${slide}px) scale(1.2)`, transition: "none" } : undefined}
+            onPointerDown={(e) => { if (e.button !== 0 || holding) return; e.preventDefault(); pressMic(e); }}
             onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !holding) { e.preventDefault(); setMode("locked"); void rec.start().then((err) => err && setError(err)); } }}
             onContextMenu={(e) => e.preventDefault()}
           >

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { toVoiceWav } from "./voice-wav";
 
 /** First format this browser can record in — Chrome: webm, Firefox: ogg, Safari: mp4. */
 function recordingMime(): string | undefined {
@@ -113,12 +114,15 @@ export function useVoiceRecorder() {
     live.current = null;
     setSeconds(null);
     return new Promise((resolve) => {
-      l.mr.onstop = () => {
+      l.mr.onstop = async () => {
         release(l);
         if (l.chunks.length === 0) { resolve(null); return; }
         const mime = l.mr.mimeType || "audio/webm";
-        const file = new File(l.chunks, `audio-${Date.now()}.${extFor(mime)}`, { type: mime.split(";")[0] });
-        resolve({ file, url: URL.createObjectURL(file), seconds: (Date.now() - l.started) / 1000, levels: l.levels });
+        const recorded = new File(l.chunks, `audio-${Date.now()}.${extFor(mime)}`, { type: mime.split(";")[0] });
+        // What the browser recorded (iPhone: fragmented MP4) isn't safe to hand Evolution; send WAV.
+        const wav = await toVoiceWav(recorded, recorded.name);
+        const file = wav?.file ?? recorded;
+        resolve({ file, url: URL.createObjectURL(file), seconds: wav?.seconds ?? (Date.now() - l.started) / 1000, levels: l.levels });
       };
       l.mr.stop();
     });

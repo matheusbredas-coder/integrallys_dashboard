@@ -111,7 +111,9 @@ export function parseMessage(record: unknown): ChatMessage | null {
   const fromMe = key.fromMe === true;
   const at = (num(r.messageTimestamp) ?? 0) * 1000;
   const base = { id, fromMe, at, fileName: null, mimetype: null, seconds: null, waveform: null, label: null };
-  const status = fromMe ? statusOf(r) : null;
+  // In Evolution at all means WhatsApp took it. Sends from the API come with no
+  // SERVER_ACK, and DELIVERY_ACK can take minutes: one tick, not the clock, meanwhile.
+  const status = fromMe ? statusOf(r) ?? "sent" : null;
 
   const text = str(m.conversation) ?? str(obj(m.extendedTextMessage)?.text) ?? richText(m);
   if (text) return { ...base, kind: "text", text, status };
