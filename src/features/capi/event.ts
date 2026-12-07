@@ -71,7 +71,7 @@ export type CapiCustomData = {
   currency?: string;
 };
 
-export type CapiEvent = {
+export type CapiStageEvent = {
   event_name: string;
   event_time: number;
   event_id: string;
@@ -79,6 +79,18 @@ export type CapiEvent = {
   user_data: CapiUserData;
   custom_data: CapiCustomData;
 };
+
+/** A conversion on the site, reported from here instead of by the Pixel. */
+export type CapiSiteEvent = {
+  event_name: "Lead";
+  event_time: number;
+  event_id: string;
+  action_source: "website";
+  event_source_url: string;
+  user_data: CapiUserData & { fbc?: string; fbp?: string; client_user_agent?: string };
+};
+
+export type CapiEvent = CapiStageEvent | CapiSiteEvent;
 
 export type BuildEventInput = {
   identity: CapiIdentity;
@@ -100,7 +112,7 @@ export type BuildEventInput = {
  * Quality — these events match on `lead_id` and the hashed contact fields alone — and that is
  * the correct trade.
  */
-export function buildEvent(input: BuildEventInput): CapiEvent | null {
+export function buildEvent(input: BuildEventInput): CapiStageEvent | null {
   const eventName = eventNameForStage(input.stage);
   if (!eventName) return null;
 
@@ -127,6 +139,41 @@ export function buildEvent(input: BuildEventInput): CapiEvent | null {
   };
 }
 
+/** The page the toxin ads land on. */
+const FACE_QUIZ_URL = "https://integrallysestetica.com.br/avaliacao-rosto";
+
+/**
+ * The face quiz's `Lead`, sent when she writes on WhatsApp (features/quiz-confirm).
+ *
+ * `website`, unlike the stage events: the campaign optimizes on the site's `Lead`, and here
+ * we do hold what that takes. The site saved her ad click (`fbc`/`fbp`) and browser with the
+ * lead. Only those leave `raw`: her quiz answers are health data and stay here.
+ */
+export function buildSiteLeadEvent(input: {
+  identity: CapiIdentity;
+  raw: Record<string, string> | null;
+  /** Unix seconds: when her message arrived. */
+  atSeconds: number;
+}): CapiSiteEvent {
+  const user_data: CapiSiteEvent["user_data"] = buildUserData(input.identity);
+  const saved = (key: string) => input.raw?.[key]?.trim() || undefined;
+  const fbc = saved("fbc");
+  const fbp = saved("fbp");
+  const userAgent = saved("user_agent");
+  if (fbc) user_data.fbc = fbc;
+  if (fbp) user_data.fbp = fbp;
+  if (userAgent) user_data.client_user_agent = userAgent;
+
+  return {
+    event_name: "Lead",
+    event_time: input.atSeconds,
+    event_id: buildEventId(input.identity.leadRowId, "Lead"),
+    action_source: "website",
+    event_source_url: FACE_QUIZ_URL,
+    user_data,
+  };
+}
+
 /** The stage a lead is born in — the one whose event_time is not "now". */
 export const OPENING_STAGE = FORM_LEAD_STAGES[0];
 
@@ -138,7 +185,8 @@ export const OPENING_STAGE = FORM_LEAD_STAGES[0];
  * then no lead has a `Lead` row in capi_events for the dedup index to stop. So picking "novo"
  * in the table's stage dropdown would send a fresh `Lead` for whatever lead it is: a second
  * count for an Instant Form lead Meta already counted, or — worse — a `Lead` for a cold quiz
- * lead the site deliberately kept quiet about. Entering the funnel is never a CRM event.
+ * lead the site deliberately kept quiet about. Entering the funnel is never a CRM stage event
+ * (the face quiz's own `Lead`, buildSiteLeadEvent, does not go through stages).
  */
 export function isReportedStage(stage: string): boolean {
   return stage !== OPENING_STAGE && eventNameForStage(stage) !== null;

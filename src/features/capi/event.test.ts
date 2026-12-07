@@ -5,6 +5,7 @@ import {
   isReportedStage,
   buildEventId,
   buildEvent,
+  buildSiteLeadEvent,
   isEventTooOld,
   resolveEventTime,
   MAX_EVENT_AGE_SECONDS,
@@ -199,5 +200,51 @@ describe("isEventTooOld", () => {
   });
   it("retires an event past the window", () => {
     expect(isEventTooOld(NOW - MAX_EVENT_AGE_SECONDS - 1, NOW)).toBe(true);
+  });
+});
+
+describe("buildSiteLeadEvent", () => {
+  const raw = {
+    fbc: "fb.1.1761000000000.IwAR0abc",
+    fbp: "fb.1.1761000000000.123456789",
+    user_agent: "Mozilla/5.0 (iPhone)",
+    Cidade: "Vila Velha",
+  };
+  const build = (r: Record<string, string> | null = raw) => buildSiteLeadEvent({ identity, raw: r, atSeconds: NOW - 90 });
+
+  // A campanha otimiza no `Lead` do site: outro nome ou outra origem e ela não enxerga.
+  it("é um Lead do site, na hora em que a mensagem chegou", () => {
+    expect(build()).toMatchObject({
+      event_name: "Lead",
+      action_source: "website",
+      event_source_url: "https://integrallysestetica.com.br/avaliacao-rosto",
+      event_time: NOW - 90,
+      event_id: "lead-row-1:Lead",
+    });
+  });
+
+  it("leva o clique no anúncio e o navegador, sem embaralhar, para o Meta achar o anúncio", () => {
+    expect(build().user_data).toMatchObject({
+      fbc: "fb.1.1761000000000.IwAR0abc",
+      fbp: "fb.1.1761000000000.123456789",
+      client_user_agent: "Mozilla/5.0 (iPhone)",
+      ph: ["1c029b4c392dbf916484c8661a9b8125411e8e715a0c2e9bc9fa23dde4d191af"],
+    });
+  });
+
+  it("omite o que não tem em vez de mandar vazio", () => {
+    const blank: (Record<string, string> | null)[] = [null, {}, { fbc: "", fbp: " " }];
+    for (const r of blank) {
+      expect(Object.keys(build(r).user_data)).not.toEqual(expect.arrayContaining(["fbc"]));
+      expect(Object.keys(build(r).user_data)).not.toEqual(expect.arrayContaining(["fbp"]));
+      expect(Object.keys(build(r).user_data)).not.toEqual(expect.arrayContaining(["client_user_agent"]));
+    }
+  });
+
+  // Dado de saúde: as respostas do quiz nunca vão para o Meta.
+  it("não leva as respostas do quiz nem o telefone aberto", () => {
+    const sent = JSON.stringify(build());
+    expect(sent).not.toContain("Vila Velha");
+    expect(sent).not.toContain("999998888");
   });
 });

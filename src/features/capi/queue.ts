@@ -12,7 +12,7 @@ import "server-only";
 
 import { after } from "next/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
-import { buildEvent, isEventTooOld, isReportedStage, resolveEventTime, type CapiEvent } from "./event";
+import { buildEvent, buildSiteLeadEvent, isEventTooOld, isReportedStage, resolveEventTime, type CapiEvent } from "./event";
 import {
   readCapiConfig,
   readLeadEventSource,
@@ -111,60 +111,104 @@ export async function enqueueStageEvent(
     // Only reachable if a stage exists in the DB that FORM_LEAD_STAGES doesn't know about.
     if (!event) return { queued: false, reason: "etapa desconhecida" };
 
-    // ignoreDuplicates against capi_events_dedup_key: a lead moved back and forth through the
-    // same stage inserts nothing the second time, and `.select()` comes back empty, which is
-    // how we know not to send again. Same manoeuvre as the form-lead ingest route.
-    const { data: inserted, error: insertError } = await sb
-      .from("capi_events")
-      .upsert(
-        {
-          form_lead_id: lead.id,
-          event_name: event.event_name,
-          event_id: event.event_id,
-          event_time: event.event_time,
-          payload: event,
-          status: "pending" satisfies CapiEventStatus,
-        },
-        { onConflict: "form_lead_id,event_name", ignoreDuplicates: true }
-      )
-      .select("id");
-
-    if (insertError) {
-      console.error("[capi] failed to record event", insertError);
-      return { queued: false, reason: "falha ao gravar o evento" };
-    }
-
-    const rowId = inserted?.[0]?.id as string | undefined;
-    // Empty `.select()` means the unique index rejected it: this lead already produced this
-    // event. A lead dragged qualificado -> contatado -> qualificado lands here, and doing
-    // nothing is exactly right.
-    if (!rowId) return { queued: false, reason: "evento já registrado" };
-
-    // Recorded. From here on, failing to send only costs a delay — the cron owns the retry.
-    if (!sendingEnabled()) return { queued: true, reason: "envio desativado" };
-
-    const config = readCapiConfig();
-    if (!config) {
-      console.error("[capi] META_CAPI_ENABLED is true but dataset id / token are missing");
-      return { queued: true, reason: "não configurado" };
-    }
-
-    // Runs after the response is sent, so the user's click doesn't wait on Meta.
-    after(async () => {
-      try {
-        await deliverRow({ id: rowId, event_time: event.event_time, payload: event, attempts: 0 }, config);
-      } catch (err) {
-        // Can't happen — deliverRow swallows everything — but an unhandled rejection inside
-        // `after` would be invisible, so it's caught rather than trusted.
-        console.error(`[capi] deferred send failed for event ${rowId}`, err);
-      }
-    });
-
-    return { queued: true };
+    return await recordAndSend(sb, lead.id, event);
   } catch (err) {
     // Belt and braces. Nothing in here is allowed to surface into the stage-change action.
     console.error("[capi] enqueue failed", err);
     return { queued: false, reason: "erro inesperado" };
+  }
+}
+
+const ALREADY_RECORDED = "evento já registrado";
+
+/** Commit the row, then hand the send to `after()`. Shared by every kind of event. */
+async function recordAndSend(
+  sb: ReturnType<typeof createSupabaseServiceClient>,
+  formLeadId: string,
+  event: CapiEvent
+): Promise<{ queued: boolean; reason?: string }> {
+  // ignoreDuplicates against capi_events_dedup_key: a lead moved back and forth through the
+  // same stage inserts nothing the second time, and `.select()` comes back empty, which is
+  // how we know not to send again. Same manoeuvre as the form-lead ingest route.
+  const { data: inserted, error: insertError } = await sb
+    .from("capi_events")
+    .upsert(
+      {
+        form_lead_id: formLeadId,
+        event_name: event.event_name,
+        event_id: event.event_id,
+        event_time: event.event_time,
+        payload: event,
+        status: "pending" satisfies CapiEventStatus,
+      },
+      { onConflict: "form_lead_id,event_name", ignoreDuplicates: true }
+    )
+    .select("id");
+
+  if (insertError) {
+    console.error("[capi] failed to record event", insertError);
+    return { queued: false, reason: "falha ao gravar o evento" };
+  }
+
+  const rowId = inserted?.[0]?.id as string | undefined;
+  // Empty `.select()` means the unique index rejected it: this lead already produced this
+  // event. A lead dragged qualificado -> contatado -> qualificado lands here, and doing
+  // nothing is exactly right.
+  if (!rowId) return { queued: false, reason: ALREADY_RECORDED };
+
+  // Recorded. From here on, failing to send only costs a delay — the cron owns the retry.
+  if (!sendingEnabled()) return { queued: true, reason: "envio desativado" };
+
+  const config = readCapiConfig();
+  if (!config) {
+    console.error("[capi] META_CAPI_ENABLED is true but dataset id / token are missing");
+    return { queued: true, reason: "não configurado" };
+  }
+
+  // Runs after the response is sent, so the user's click doesn't wait on Meta.
+  after(async () => {
+    try {
+      await deliverRow({ id: rowId, event_time: event.event_time, payload: event, attempts: 0 }, config);
+    } catch (err) {
+      // Can't happen — deliverRow swallows everything — but an unhandled rejection inside
+      // `after` would be invisible, so it's caught rather than trusted.
+      console.error(`[capi] deferred send failed for event ${rowId}`, err);
+    }
+  });
+
+  return { queued: true };
+}
+
+/**
+ * The face quiz's `Lead`: she wrote on WhatsApp. `recorded` is true also when an earlier pass
+ * had already recorded it, so the caller knows not to retry.
+ */
+export async function enqueueSiteLead(
+  formLeadId: string,
+  atSeconds: number
+): Promise<{ recorded: boolean; reason?: string }> {
+  try {
+    const sb = createSupabaseServiceClient();
+    const { data: lead, error } = await sb
+      .from("form_leads")
+      .select("id, name, phone, email, external_id, raw")
+      .eq("id", formLeadId)
+      .maybeSingle<Omit<LeadIdentityRow, "submitted_at"> & { raw: Record<string, string> | null }>();
+    if (error || !lead) return { recorded: false, reason: "lead não encontrado" };
+
+    const { queued, reason } = await recordAndSend(
+      sb,
+      lead.id,
+      buildSiteLeadEvent({
+        identity: { leadRowId: lead.id, name: lead.name, phone: lead.phone, email: lead.email, externalId: lead.external_id },
+        raw: lead.raw,
+        atSeconds,
+      })
+    );
+    return { recorded: queued || reason === ALREADY_RECORDED, reason };
+  } catch (err) {
+    console.error("[capi] site lead enqueue failed", err);
+    return { recorded: false, reason: "erro inesperado" };
   }
 }
 

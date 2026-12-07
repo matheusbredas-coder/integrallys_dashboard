@@ -83,6 +83,15 @@ describe("checkSiteLead", () => {
     expect(lead.external_id).toBeNull();
   });
 
+  // Esta marca decide quem dispara o Lead quando escreve no WhatsApp (features/quiz-confirm).
+  it("guarda que a lead confirma pelo WhatsApp, e não deixa o site forjar o navegador", () => {
+    const r = checkSiteLead({ ...quiz, Confirmação: "whatsapp", user_agent: "forjado" }, now);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(mapSheetFields(r.body).raw["Confirmação"]).toBe("whatsapp");
+    expect(r.body).not.toHaveProperty("user_agent");
+  });
+
   it("aceita o formulário de contato do site", () => {
     const r = checkSiteLead({ source: "site_form", "Nome completo": "Ana", WhatsApp: "27999887766", Mensagem: "Oi" }, now);
     expect(r.ok).toBe(true);

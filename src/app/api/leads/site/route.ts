@@ -1,5 +1,5 @@
 import { storeFormLead } from "@/features/form-leads/ingest";
-import { allowedOrigin, checkSiteLead } from "@/features/form-leads/site-lead";
+import { allowedOrigin, checkSiteLead, CONFIRM_KEY } from "@/features/form-leads/site-lead";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
  * post here straight from the visitor's browser. No secret — a static site can't keep one —
  * so `checkSiteLead` (site-lead.ts) decides what gets in, and only the site's own origin may
  * call it from a browser. Same insert as /api/leads/form, and likewise NO CAPI event: the
- * quiz fires the Meta Pixel `Lead` itself, only for a hot lead.
+ * body quiz fires the Meta Pixel `Lead` itself, only for a hot lead, and the face quiz gets
+ * its `Lead` when she writes on WhatsApp (features/quiz-confirm).
  */
 
 function cors(origin: string): Record<string, string> {
@@ -39,7 +40,12 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, error: check.error }, { status: 400, headers: cors(origin) });
   }
 
-  const res = await storeFormLead(check.body);
+  // Meta requires the visitor's browser on a website event, and by the time she writes on
+  // WhatsApp it is gone.
+  const userAgent = req.headers.get("user-agent")?.trim().slice(0, 500);
+  const body = check.body[CONFIRM_KEY] && userAgent ? { ...check.body, user_agent: userAgent } : check.body;
+
+  const res = await storeFormLead(body);
   // Re-wrap to add the CORS headers; without them the browser hides even a 200 from the page.
   return new Response(res.body, { status: res.status, headers: { ...Object.fromEntries(res.headers), ...cors(origin) } });
 }

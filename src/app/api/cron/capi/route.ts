@@ -1,4 +1,5 @@
 import { drainPendingCapiEvents } from "@/features/capi/queue";
+import { runQuizConfirm } from "@/features/quiz-confirm/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,6 +32,10 @@ export async function GET(req: Request) {
       { status: 503 }
     );
   }
+
+  // Quiz leads who wrote on WhatsApp after /api/leads/site/confirm stopped watching. Never
+  // in the way of the drain: Evolution being down says nothing about Meta.
+  await runQuizConfirm().catch((err) => console.error("[quiz-confirm] daily sweep failed", err));
 
   const result = await drainPendingCapiEvents();
   return Response.json(result, { status: result.ok ? 200 : 502 });

@@ -25,6 +25,13 @@ export function allowedOrigin(origin: string | null, extra = process.env.SITE_LE
 }
 
 /**
+ * Marks a lead whose `Lead` event waits for her WhatsApp message (features/quiz-confirm).
+ * A lead without it already fired the Pixel `Lead` on the site.
+ */
+export const CONFIRM_KEY = "Confirmação";
+export const CONFIRM_WHATSAPP = "whatsapp";
+
+/**
  * Every label the site's `lead.ts` sends, and nothing else. Renaming a label on the site
  * without adding it here drops that answer silently — keep the two in step.
  */
@@ -48,6 +55,7 @@ const ALLOWED_KEYS = new Set([
   "Tratamento",
   "Já fez toxina",
   "Consegue vir à clínica",
+  CONFIRM_KEY,
   // De qual anúncio veio (site/src/lib/attribution.ts). Ficam em `raw`, onde se cruza
   // lead → anúncio → gasto → venda; fbc/fbp servem para o CAPI casar etapas futuras.
   "utm_source",
