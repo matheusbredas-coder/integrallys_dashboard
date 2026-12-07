@@ -5,6 +5,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import { buildChatIndex, type IndexEntry } from "./chat-index";
 import { buildContacts, type BotLeadLite, type Contact, type FormLeadLite } from "./contacts";
 import { parseMessage, previewOf } from "./parse-message";
+import { DAY_MS, minutesToWait, openedInLastHour } from "./pace";
 import { phoneJidVariants, phoneKey } from "./phone";
 import type { ChatMessage, ChatSummary, ThreadPage } from "./types";
 
@@ -146,14 +147,36 @@ async function getContacts(): Promise<Map<string, Contact>> {
  * to (WhatsApp's own spelling when we've seen her chat). Null when she isn't in the list — the CRM only writes to
  * the people the list shows.
  */
-export async function resolveChat(phone: string): Promise<{ contact: Contact; waPhone: string } | null> {
+export async function resolveChat(phone: string): Promise<{ contact: Contact; waPhone: string; lastAt: number | null } | null> {
   const key = phoneKey(phone);
   if (!key) return null;
   const [contacts, index] = await Promise.all([getContacts(), loadIndex()]);
   const contact = contacts.get(key);
   if (!contact) return null;
   const waPhone = index.get(key)?.phone ?? contact.phone;
-  return { contact, waPhone };
+  return { contact, waPhone, lastAt: index.get(key)?.lastAt ?? null };
+}
+
+/**
+ * Minutes this person must wait before writing to a chat that has been silent for a day
+ * (see pace.ts); 0 = go ahead. A chat already going is never limited. If the check itself
+ * fails it lets the message through: one message by hand isn't the danger.
+ */
+export async function paceWait(phone: string, lastAt: number | null): Promise<number> {
+  const now = Date.now();
+  if (lastAt !== null && now - lastAt < DAY_MS) return 0;
+  try {
+    const { records } = await findMessages({}, 1, 500);
+    const wait = minutesToWait(openedInLastHour(records, now), now);
+    if (wait === 0) return 0;
+    // About to refuse: make sure she really is silent. The chat list can't place about a
+    // third of the lid chats, so `lastAt` may be missing for someone mid-conversation.
+    const latest = (await getThread(phone)).messages.at(-1)?.at ?? 0;
+    return now - latest < DAY_MS ? 0 : wait;
+  } catch (e) {
+    console.error("[whatsapp-chat] pace check failed", e);
+    return 0;
+  }
 }
 
 // ── Public reads ──────────────────────────────────────────────────────────────

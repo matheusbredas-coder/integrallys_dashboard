@@ -2,7 +2,7 @@
 
 import { evolutionCall } from "@/lib/evolution";
 import { createSupabaseServerClient, createSupabaseServiceClient } from "@/lib/supabase/server";
-import { forgetChatIndex, resolveChat } from "./data";
+import { forgetChatIndex, paceWait, resolveChat } from "./data";
 import { UPLOAD_BUCKET, safeFileName, type OutgoingKind } from "./upload";
 
 type Result<T = object> = ({ ok: true } & T) | { error: string };
@@ -14,6 +14,9 @@ async function signedInUser() {
 }
 
 const SESSION_EXPIRED = { error: "Sessão expirada. Entre novamente." };
+const tooFast = (min: number) => ({
+  error: `Muitas conversas novas em pouco tempo, e foi assim que o WhatsApp bloqueou a clínica. Espere ${min} min para escrever a quem não está conversando. Responder continua liberado.`,
+});
 const NOT_IN_LIST = { error: "Esse contato não está na lista de conversas." };
 
 export async function sendText(phone: string, text: string): Promise<Result> {
@@ -23,6 +26,8 @@ export async function sendText(phone: string, text: string): Promise<Result> {
   if (!body) return { error: "Mensagem vazia." };
   const chat = await resolveChat(phone);
   if (!chat) return NOT_IN_LIST;
+  const wait = await paceWait(phone, chat.lastAt);
+  if (wait > 0) return tooFast(wait);
 
   try {
     await evolutionCall("/message/sendText/{instance}", { body: { number: chat.waPhone, text: body } });
@@ -40,6 +45,8 @@ export async function createUploadUrl(phone: string, fileName: string): Promise<
   if (!user) return SESSION_EXPIRED;
   const chat = await resolveChat(phone);
   if (!chat) return NOT_IN_LIST;
+  const wait = await paceWait(phone, chat.lastAt);
+  if (wait > 0) return tooFast(wait);
   const path = `${chat.waPhone}/${Date.now()}-${safeFileName(fileName)}`;
   const { data, error } = await createSupabaseServiceClient().storage.from(UPLOAD_BUCKET).createSignedUploadUrl(path);
   if (error || !data) {
@@ -58,6 +65,8 @@ export async function sendFile(
   if (!user) return SESSION_EXPIRED;
   const chat = await resolveChat(phone);
   if (!chat) return NOT_IN_LIST;
+  const wait = await paceWait(phone, chat.lastAt);
+  if (wait > 0) return tooFast(wait);
   if (!file.path.startsWith(`${chat.waPhone}/`) || file.path.includes("..")) return { error: "Arquivo inválido." };
 
   const { data, error } = await createSupabaseServiceClient().storage.from(UPLOAD_BUCKET).createSignedUrl(file.path, 3600);

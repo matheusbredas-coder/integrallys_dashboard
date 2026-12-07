@@ -23,6 +23,19 @@ export function botEnabledFrom(row: { value: unknown } | null | undefined): bool
  */
 export const QUIZ_FIRST_MESSAGE_KEY = "quiz_first_message_since";
 
+/**
+ * The moment someone pressed "Liberar o bot", in epoch ms. After WhatsApp cuts the number
+ * the bot sends nothing until this is newer than the cut (Lead Qualifier Bot, src/cutLock.ts).
+ */
+export const RELEASED_KEY = "whatsapp_released_at";
+
+/** When WhatsApp cut the number, if nobody has released the bot since; null = not locked. */
+export function lockedSince(disconnectionAt: unknown, released: { value: unknown } | null | undefined): number | null {
+  const cut = typeof disconnectionAt === "string" ? Date.parse(disconnectionAt) : NaN;
+  if (Number.isNaN(cut)) return null;
+  return cut > (Number(released?.value ?? 0) || 0) ? cut : null;
+}
+
 /** No row = off, the opposite of the bot switch: this one starts conversations. */
 export function quizFirstMessageFrom(row: { value: unknown } | null | undefined): boolean {
   return Number(row?.value ?? 0) > 1;

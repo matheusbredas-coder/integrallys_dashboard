@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient, createSupabaseServiceClient } from "@/lib/supabase/server";
-import { BOT_ENABLED_KEY, QUIZ_FIRST_MESSAGE_KEY } from "./value";
+import { BOT_ENABLED_KEY, QUIZ_FIRST_MESSAGE_KEY, RELEASED_KEY } from "./value";
 
 /** Turn the bot on or off for everyone. */
 export async function setBotEnabled(enabled: boolean): Promise<{ ok: true } | { error: string }> {
@@ -12,6 +12,11 @@ export async function setBotEnabled(enabled: boolean): Promise<{ ok: true } | { 
 /** Turn the first message to quiz leads on (from this moment) or off. */
 export async function setQuizFirstMessage(enabled: boolean): Promise<{ ok: true } | { error: string }> {
   return writeSwitch(QUIZ_FIRST_MESSAGE_KEY, enabled ? Date.now() : 0);
+}
+
+/** Let the bot send again after WhatsApp cut the number. */
+export async function releaseBot(): Promise<{ ok: true } | { error: string }> {
+  return writeSwitch(RELEASED_KEY, Date.now());
 }
 
 /** Same session guard as every other action here: the service-role client below bypasses
