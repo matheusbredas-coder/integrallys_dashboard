@@ -15,3 +15,15 @@ export function botEnabledFrom(row: { value: unknown } | null | undefined): bool
   if (!row) return true;
   return Number(row.value) !== 0;
 }
+
+/**
+ * The bot's first message to quiz leads (Lead Qualifier Bot, src/quiz/). 0 = off;
+ * otherwise the moment it was turned on, in epoch ms — the bot only messages leads
+ * that arrived after it, so switching on can never reach the old ones.
+ */
+export const QUIZ_FIRST_MESSAGE_KEY = "quiz_first_message_since";
+
+/** No row = off, the opposite of the bot switch: this one starts conversations. */
+export function quizFirstMessageFrom(row: { value: unknown } | null | undefined): boolean {
+  return Number(row?.value ?? 0) > 1;
+}

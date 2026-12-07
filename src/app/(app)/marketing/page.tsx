@@ -11,8 +11,8 @@ import { DepositsPanel } from "@/features/bookings/deposits-panel";
 import { getAgendaWeekWithBlocks } from "@/features/agenda/data";
 import { AvailabilityTable } from "@/features/agenda/availability-table";
 import { Suspense } from "react";
-import { getBotEnabled } from "@/features/bot-switch/data";
-import { BotSwitch } from "@/features/bot-switch/bot-switch";
+import { getBotEnabled, getQuizFirstMessage } from "@/features/bot-switch/data";
+import { BotSwitch, QuizFirstMessageSwitch } from "@/features/bot-switch/bot-switch";
 import { AnaliseSection, AnaliseSectionSkeleton } from "@/features/analise/analise-section";
 
 export default async function MarketingPage({
@@ -23,7 +23,7 @@ export default async function MarketingPage({
   // The week arrows are plain links rather than client state, so which week is on
   // screen lives in the URL — she can leave it on next week and reload.
   const { semana } = await searchParams;
-  const [formLeads, campaigns, waLinks, pendingDeposits, recentDeposits, agendaWeek, botEnabled] = await Promise.all([
+  const [formLeads, campaigns, waLinks, pendingDeposits, recentDeposits, agendaWeek, botEnabled, quizFirstMessage] = await Promise.all([
     getFormLeadsData(),
     getCampaignsData(),
     getWaLinksData(),
@@ -31,6 +31,7 @@ export default async function MarketingPage({
     getRecentDecidedDeposits(),
     getAgendaWeekWithBlocks(Number(semana) || 0),
     getBotEnabled(),
+    getQuizFirstMessage(),
   ]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18, width: "100%", maxWidth: 1200, marginInline: "auto" }}>
@@ -39,6 +40,7 @@ export default async function MarketingPage({
       {/* Top of the page: when the bot is saying the wrong thing, this is the one
           thing that can't wait. See features/bot-switch/value.ts. */}
       <BotSwitch enabled={botEnabled} />
+      <QuizFirstMessageSwitch enabled={quizFirstMessage} />
 
       {/* First on the page on purpose: a lead is sitting in a WhatsApp
           conversation waiting on this decision, and her slot is only held for

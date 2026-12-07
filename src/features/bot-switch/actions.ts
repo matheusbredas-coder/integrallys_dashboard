@@ -2,11 +2,21 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient, createSupabaseServiceClient } from "@/lib/supabase/server";
-import { BOT_ENABLED_KEY } from "./value";
+import { BOT_ENABLED_KEY, QUIZ_FIRST_MESSAGE_KEY } from "./value";
 
-/** Turn the bot on or off for everyone. Same session guard as every other action here:
- *  the service-role client below bypasses RLS. */
+/** Turn the bot on or off for everyone. */
 export async function setBotEnabled(enabled: boolean): Promise<{ ok: true } | { error: string }> {
+  return writeSwitch(BOT_ENABLED_KEY, enabled ? 1 : 0);
+}
+
+/** Turn the first message to quiz leads on (from this moment) or off. */
+export async function setQuizFirstMessage(enabled: boolean): Promise<{ ok: true } | { error: string }> {
+  return writeSwitch(QUIZ_FIRST_MESSAGE_KEY, enabled ? Date.now() : 0);
+}
+
+/** Same session guard as every other action here: the service-role client below bypasses
+ *  RLS. Not exported, so it isn't reachable as a server action with an arbitrary key. */
+async function writeSwitch(key: string, value: number): Promise<{ ok: true } | { error: string }> {
   const auth = await createSupabaseServerClient();
   const { data: { user } } = await auth.auth.getUser();
   if (!user) return { error: "Sessão expirada. Entre novamente." };
@@ -15,13 +25,13 @@ export async function setBotEnabled(enabled: boolean): Promise<{ ok: true } | { 
   const sb = createSupabaseServiceClient();
   const { error } = await sb
     .from("app_settings")
-    .upsert({ key: BOT_ENABLED_KEY, value: enabled ? 1 : 0 }, { onConflict: "key" });
+    .upsert({ key, value }, { onConflict: "key" });
   if (error) {
     console.error("[bot-switch] write failed", error);
     return { error: "Não foi possível mudar o bot. Tente de novo." };
   }
 
-  console.log(`[bot-switch] bot ${enabled ? "ligado" : "desligado"} por ${user.email ?? user.id}`);
+  console.log(`[bot-switch] ${key} = ${value} por ${user.email ?? user.id}`);
   revalidatePath("/marketing");
   return { ok: true };
 }
